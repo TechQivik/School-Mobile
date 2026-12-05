@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "school-mobile",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./www",
+    // Every unknown path returns index.html so app pages work on refresh
+    "not_found_handling": "single-page-application"
+  }
+}

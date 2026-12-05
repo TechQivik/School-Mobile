@@ -1,0 +1,8 @@
+node_modules/
+www/
+.angular/
+.wrangler/
+android/
+ios/
+*.apk
+.env

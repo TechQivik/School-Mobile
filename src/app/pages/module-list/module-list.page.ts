@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-  IonBackButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent,
+  IonMenuButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent,
   IonRefresher, IonRefresherContent, IonSearchbar, IonSkeletonText, IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
+import { UiService } from '../../core/ui.service';
 import { AuthService } from '../../core/auth.service';
 import { findModule, formatValue, subtitle } from '../../core/modules';
 import { chipClass, initials, tint } from '../../core/format';
@@ -12,12 +13,12 @@ import { chipClass, initials, tint } from '../../core/format';
 @Component({
   selector: 'app-module-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonSearchbar, IonFab, IonFabButton, IonIcon,
+  imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSearchbar, IonFab, IonFabButton, IonIcon,
     IonRefresher, IonRefresherContent, IonInfiniteScroll, IonInfiniteScrollContent, IonSkeletonText],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
-        <ion-buttons slot="start"><ion-back-button defaultHref="/home" text="" /></ion-buttons>
+        <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>{{ mod?.title }}</ion-title>
       </ion-toolbar>
       <ion-toolbar class="tq-sub">
@@ -64,7 +65,11 @@ import { chipClass, initials, tint } from '../../core/format';
         }
       </div>
 
-      @if (canWrite()) {
+      @if (canWrite() && mod!.runAction) {
+        <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+          <ion-fab-button (click)="run()" [attr.aria-label]="mod!.runAction.label"><ion-icon name="play-outline" /></ion-fab-button>
+        </ion-fab>
+      } @else if (canWrite() && mod!.fields.length) {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
           <ion-fab-button [routerLink]="['/m', mod!.key, 'new']" aria-label="Add"><ion-icon name="add-outline" /></ion-fab-button>
         </ion-fab>
@@ -86,6 +91,7 @@ import { chipClass, initials, tint } from '../../core/format';
 export class ModuleListPage {
   private api = inject(ApiService);
   private auth = inject(AuthService);
+  private ui = inject(UiService);
   protected mod = findModule(inject(ActivatedRoute).snapshot.paramMap.get('key'));
 
   protected items = signal<any[]>([]);
@@ -118,10 +124,18 @@ export class ModuleListPage {
   async load(reset: boolean) {
     if (!this.mod) return this.error.set('Unknown module.');
     if (reset) this.page = 1;
-    this.loading.set(true);
+    const query = { page: this.page, limit: 20, q: this.q };
+    // Show the last loaded list straight away, then refresh it quietly.
+    const cached = reset ? this.api.peek(`/school/${this.mod.path}`, query) : undefined;
+    if (cached) {
+      this.items.set(cached.data.items);
+      this.total.set(cached.data.pagination.total);
+      this.pages = cached.data.pagination.pages;
+    }
+    this.loading.set(!cached);
     this.error.set('');
     try {
-      const r = await this.api.get(`/school/${this.mod.path}`, { page: this.page, limit: 20, q: this.q });
+      const r = await this.api.get(`/school/${this.mod.path}`, query);
       const { items, pagination } = r.data;
       this.items.set(reset ? items : [...this.items(), ...items]);
       this.total.set(pagination.total);
@@ -131,6 +145,22 @@ export class ModuleListPage {
       if (reset) this.items.set([]);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** Server action behind the + button (e.g. run payroll for a month). */
+  async run() {
+    const a = this.mod?.runAction;
+    if (!a) return;
+    const v = await this.ui.prompt(a.prompt, a.placeholder, a.hint);
+    if (!v) return;
+    if (a.pattern && !a.pattern.test(v)) return this.ui.toast(`Please enter ${a.placeholder}`, 'danger');
+    try {
+      const r = await this.api.post(`/school/${a.path}`, { [a.bodyKey]: v });
+      await this.ui.toast(r.message || 'Done', 'success');
+      this.load(true);
+    } catch (e) {
+      this.ui.error(e);
     }
   }
 

@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { Preferences } from '@capacitor/preferences';
 import { ApiError, ApiService } from './api.service';
 
 export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
@@ -52,14 +53,19 @@ export class AuthService {
    */
   async login(email: string, password: string): Promise<User> {
     const body = { email: email.trim(), password };
+    const memo = `portal:${body.email.toLowerCase()}`;
+    // Try the portal this email used last time first (saves a round trip for the Super Admin).
+    const first = (await Preferences.get({ key: memo })).value === 'super-admin' ? '/auth/super-admin/login' : '/auth/school/login';
+    const second = first === '/auth/school/login' ? '/auth/super-admin/login' : '/auth/school/login';
     let r: any;
     try {
-      r = await this.api.post('/auth/school/login', body);
+      r = await this.api.post(first, body);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) throw e;
-      r = await this.api.post('/auth/super-admin/login', body); // 401 here means wrong email or password
+      r = await this.api.post(second, body); // 401 here means wrong email or password
     }
     if (!r.data?.token) throw new Error('Server did not return a mobile token. Update the backend.');
+    await Preferences.set({ key: memo, value: r.data.user.role === 'SUPER_ADMIN' ? 'super-admin' : 'school' });
     await this.api.setToken(r.data.token);
     this.user.set(r.data.user);
     this.restored = Promise.resolve(r.data.user);

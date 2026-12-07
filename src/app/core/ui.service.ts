@@ -7,7 +7,8 @@ export class UiService {
   private alertCtrl = inject(AlertController);
 
   async toast(message: string, color: 'success' | 'danger' | 'medium' = 'medium') {
-    const t = await this.toastCtrl.create({ message, color, duration: 2500, position: 'bottom' });
+    // Top of the screen, so a message never covers the + button or the Save button at the bottom.
+    const t = await this.toastCtrl.create({ message, color, duration: 2200, position: 'top', buttons: [{ icon: 'close-outline', role: 'cancel' }] });
     await t.present();
   }
 
@@ -28,9 +29,10 @@ export class UiService {
     return (await a.onDidDismiss()).role === 'confirm';
   }
 
-  async prompt(header: string, placeholder: string): Promise<string | null> {
+  async prompt(header: string, placeholder: string, message?: string): Promise<string | null> {
     const a = await this.alertCtrl.create({
       header,
+      message,
       inputs: [{ name: 'value', placeholder }],
       buttons: [
         { text: 'Cancel', role: 'cancel' },

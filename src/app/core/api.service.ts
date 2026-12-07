@@ -15,6 +15,23 @@ export class ApiService {
   private token: string | null = null;
   private loaded = false;
 
+  /**
+   * Last successful GET responses, kept in memory so screens can show data instantly
+   * and refresh in the background. Any save/delete clears it so nothing stale is shown after a change.
+   */
+  private cache = new Map<string, any>();
+  private key(path: string, query?: Record<string, any>) {
+    const q = Object.entries(query || {}).filter(([, v]) => v !== undefined && v !== null && v !== '').sort(([a], [b]) => a.localeCompare(b));
+    return path + '?' + new URLSearchParams(q.map(([k, v]) => [k, String(v)])).toString();
+  }
+  /** The cached response for this GET, if one exists. */
+  peek<T = any>(path: string, query?: Record<string, any>): T | undefined {
+    return this.cache.get(this.key(path, query));
+  }
+  clearCache() {
+    this.cache.clear();
+  }
+
   /** Called when the server says the session is no longer valid. */
   onUnauthorized: () => void = () => {};
 
@@ -28,6 +45,7 @@ export class ApiService {
 
   async setToken(token: string | null): Promise<void> {
     this.token = token;
+    this.cache.clear();
     this.loaded = true;
     if (token) await Preferences.set({ key: TOKEN_KEY, value: token });
     else await Preferences.remove({ key: TOKEN_KEY });
@@ -56,17 +74,23 @@ export class ApiService {
     const json = await res.json().catch(() => ({}));
     if (res.status === 401 && this.token && !path.includes('/login')) this.onUnauthorized();
     if (!res.ok) throw new ApiError(json.message || `Request failed (${res.status})`, res.status);
+    if ((opts.method || 'GET') !== 'GET') this.cache.clear();
     return json as T;
   }
 
-  get<T = any>(path: string, query?: Record<string, any>) {
-    return this.request<T>(path, { query });
+  async get<T = any>(path: string, query?: Record<string, any>): Promise<T> {
+    const r = await this.request<T>(path, { query });
+    this.cache.set(this.key(path, query), r);
+    return r;
   }
   post<T = any>(path: string, body?: unknown) {
     return this.request<T>(path, { method: 'POST', body: body ?? {} });
   }
   patch<T = any>(path: string, body?: unknown) {
     return this.request<T>(path, { method: 'PATCH', body: body ?? {} });
+  }
+  put<T = any>(path: string, body?: unknown) {
+    return this.request<T>(path, { method: 'PUT', body: body ?? {} });
   }
   delete<T = any>(path: string) {
     return this.request<T>(path, { method: 'DELETE' });

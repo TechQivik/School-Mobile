@@ -7,6 +7,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { findModule, formatValue, visibleModules } from '../../core/modules';
 import { greeting, initials, roleLabel, tint, todayLabel } from '../../core/format';
+import { FamilyService } from '../../core/family.service';
 
 interface Stat { label: string; value: number | null; icon: string; url: string; }
 
@@ -33,6 +34,28 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           <h2>{{ hello() }}, {{ firstName() }}</h2>
           <span class="role">{{ role() }}</span>
         </section>
+
+        @if (family.isFamily()) {
+          <div class="tq-section-title">{{ isStudent() ? 'My details' : 'My children' }}</div>
+          @if (!family.loaded()) {
+            <div class="kid tq-card"><ion-skeleton-text animated style="width: 60%" /></div>
+          } @else {
+            @for (c of family.children(); track c._id) {
+              <div class="kid tq-card">
+                <div class="tq-avatar" [style.background]="tone(c.name).bg" [style.color]="tone(c.name).fg">{{ ini(c.name) }}</div>
+                <div class="grow">
+                  <div class="kname">{{ c.name }}</div>
+                  <div class="kmeta">{{ c.className || 'Class not set' }}{{ c.rollNo ? ' · Roll ' + c.rollNo : '' }}{{ c.admissionNo ? ' · Adm. ' + c.admissionNo : '' }}</div>
+                </div>
+              </div>
+            } @empty {
+              <div class="tq-card unlinked">
+                <ion-icon name="alert-circle-outline" />
+                <div><b>Your account isn’t linked to a student yet.</b><br />Please ask the school office to link your login to your child. Until then you’ll only see school-wide notices and events.</div>
+              </div>
+            }
+          }
+        }
 
         @if (stats().length) {
           <div class="stats">
@@ -115,11 +138,21 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
     .nbody { font-size: 13px; color: var(--tq-muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ndate { font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
     .none { padding: 18px; text-align: center; color: var(--tq-muted); font-size: 14px; }
+    .kid { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; }
+    .grow { flex: 1; min-width: 0; }
+    .kname { font-weight: 650; font-size: 15px; }
+    .kmeta { font-size: 13px; color: var(--tq-muted); margin-top: 2px; }
+    .unlinked { display: flex; gap: 12px; padding: 14px; background: #fff8eb; border-color: #fde7b0; font-size: 13.5px; color: #92400e; line-height: 1.45; }
+    .unlinked ion-icon { font-size: 22px; flex: 0 0 22px; color: #d97706; }
   `,
 })
 export class HomePage {
   private auth = inject(AuthService);
   private api = inject(ApiService);
+  protected family = inject(FamilyService);
+  protected ini = initials;
+  protected tone = tint;
+  protected isStudent = computed(() => this.auth.user()?.role === 'STUDENT');
   protected today = todayLabel();
   protected fmt = formatValue;
 
@@ -146,6 +179,7 @@ export class HomePage {
 
   ionViewWillEnter() {
     this.loadDashboard();
+    this.family.load();
   }
 
   /** Counts come from each module's list total, so they always match what the user can open. */
@@ -160,7 +194,10 @@ export class HomePage {
     const allowed = new Set(visibleModules(this.auth.user()?.role, this.auth.modules()).map((m) => m.key));
     const keys = this.statKeys().filter((k) => allowed.has(k));
     const labels: Record<string, string> = { students: 'Students', teachers: 'Teachers', leaves: 'Leave requests', homework: 'Homework', notifications: 'Notices', events: 'Events' };
-    this.stats.set(keys.map((k) => ({ label: labels[k], value: null, icon: findModule(k)!.icon, url: `/m/${k}` })));
+    const peekTotal = (k: string) => this.api.peek(`/school/${findModule(k)!.path}`, { limit: 1 })?.data?.pagination?.total ?? null;
+    this.stats.set(keys.map((k) => ({ label: labels[k], value: peekTotal(k), icon: findModule(k)!.icon, url: `/m/${k}` })));
+    const cachedNotices = this.api.peek('/school/notifications', { limit: 3 });
+    if (cachedNotices) this.notices.set(cachedNotices.data.items);
 
     const counts = await Promise.all(keys.map((k) => this.api.get(`/school/${findModule(k)!.path}`, { limit: 1 }).then((r) => r.data.pagination.total as number).catch(() => 0)));
     this.stats.set(keys.map((k, i) => ({ label: labels[k], value: counts[i], icon: findModule(k)!.icon, url: `/m/${k}` })));
@@ -176,7 +213,7 @@ export class HomePage {
 
   async refresh(ev: CustomEvent) {
     await this.auth.loadModules();
-    await this.loadDashboard();
+    await Promise.all([this.loadDashboard(), this.family.load(true)]);
     (ev.target as HTMLIonRefresherElement).complete();
   }
 }

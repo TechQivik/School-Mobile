@@ -5,5 +5,5 @@ export {
   eyeOffOutline, eyeOutline, gridOutline, homeOutline, lockClosedOutline, logOutOutline, mailOutline, medalOutline,
   megaphoneOutline, peopleOutline, personCircleOutline, personOutline, pricetagsOutline, refreshOutline,
   ribbonOutline, schoolOutline, serverOutline, shieldCheckmarkOutline, sparklesOutline, speedometerOutline,
-  timeOutline, trashOutline, videocamOutline, walletOutline, createOutline, chevronForwardOutline, keyOutline,
+  timeOutline, trashOutline, videocamOutline, walletOutline, createOutline, chevronForwardOutline, keyOutline, closeOutline, cashOutline, layersOutline, playOutline, calendarOutline,
 } from 'ionicons/icons';

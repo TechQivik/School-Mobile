@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import {
   IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSearchbar,
-  IonSegment, IonSegmentButton, IonSkeletonText, IonTitle, IonToggle, IonToolbar,
+  IonSegment, IonSegmentButton, IonSkeletonText, IonTitle, IonToggle, IonToolbar, ModalController,
 } from '@ionic/angular';
+import { StudentPickerComponent } from './student-picker.component';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 import { initials, roleLabel, tint } from '../../core/format';
@@ -50,14 +51,21 @@ import { initials, roleLabel, tint } from '../../core/format';
           @for (u of shown(); track u._id) {
             <div class="row tq-card" [class.off]="u.isActive === false">
               <div class="tq-avatar" [style.background]="tone(u.name).bg" [style.color]="tone(u.name).fg">{{ ini(u.name) }}</div>
-              <div class="grow">
+              <button type="button" class="grow info" (click)="editChildren(u)" [disabled]="role() === 'TEACHER'">
                 <div class="t">{{ u.name }}</div>
                 <div class="st">{{ u.email }}</div>
-              </div>
+                @if (role() !== 'TEACHER') {
+                  @if (u.children?.length) {
+                    <div class="kids"><ion-icon name="people-outline" /> {{ kidNames(u) }}</div>
+                  } @else {
+                    <div class="kids none"><ion-icon name="alert-circle-outline" /> Not linked to a student · tap to link</div>
+                  }
+                }
+              </button>
               <ion-toggle [checked]="u.isActive !== false" (ionChange)="setActive(u, $event.detail.checked)" [attr.aria-label]="'Login enabled for ' + u.name" />
             </div>
           }
-          <p class="hint">Turn the switch off to block a user from signing in.</p>
+          <p class="hint">{{ role() === 'TEACHER' ? '' : 'Tap a name to link or change children. ' }}Turn the switch off to block a user from signing in.</p>
         }
       </div>
 
@@ -74,6 +82,9 @@ import { initials, roleLabel, tint } from '../../core/format';
     .grow { flex: 1; min-width: 0; }
     .t { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .st { font-size: 13px; color: var(--tq-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .info { background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; }
+    .kids { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--tq-blue); }
+    .kids.none { color: #b45309; }
     .sk { width: 42px; height: 42px; border-radius: 12px; margin: 0; }
     .hint { text-align: center; font-size: 12px; color: #94a3b8; padding-bottom: 70px; }
   `,
@@ -81,6 +92,7 @@ import { initials, roleLabel, tint } from '../../core/format';
 export class UsersPage {
   private api = inject(ApiService);
   private ui = inject(UiService);
+  private modals = inject(ModalController);
   protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT'>('TEACHER');
   protected items = signal<any[]>([]);
   protected loading = signal(true);
@@ -116,6 +128,29 @@ export class UsersPage {
   async refresh(ev: CustomEvent) {
     await this.load();
     (ev.target as HTMLIonRefresherElement).complete();
+  }
+
+  protected kidNames(u: any) {
+    return (u.children || []).map((c: any) => c.name).join(', ');
+  }
+
+  /** Link or change the children of a parent login (or the student record of a student login). */
+  async editChildren(u: any) {
+    if (u.role !== 'PARENT' && u.role !== 'STUDENT') return;
+    const m = await this.modals.create({
+      component: StudentPickerComponent,
+      componentProps: { title: u.role === 'PARENT' ? `Children of ${u.name}` : `Student record for ${u.name}`, multiple: u.role === 'PARENT', initial: u.children || [] },
+    });
+    await m.present();
+    const { data, role } = await m.onWillDismiss();
+    if (role !== 'confirm') return;
+    try {
+      const r = await this.api.put(`/school/users/${u._id}/children`, { studentIds: (data || []).map((s: any) => s._id) });
+      this.items.update((list) => list.map((x) => (x._id === u._id ? { ...x, children: r.data.children } : x)));
+      await this.ui.toast(r.data.children.length ? `Linked: ${r.data.children.map((c: any) => c.name).join(', ')}` : 'All links removed', 'success');
+    } catch (e) {
+      this.ui.error(e);
+    }
   }
 
   async setActive(u: any, isActive: boolean) {

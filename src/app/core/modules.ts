@@ -23,6 +23,8 @@ export interface SchoolModule {
   subtitleFields: string[];
   badgeField?: string;
   fields: Field[];
+  /** Instead of an add form, the + button runs a server action (e.g. "Run payroll for a month"). */
+  runAction?: { label: string; path: string; bodyKey: string; prompt: string; placeholder: string; pattern?: RegExp; hint?: string };
 }
 
 const STAFF: Role[] = ['SCHOOL_ADMIN', 'TEACHER'];
@@ -83,12 +85,31 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'inventory', title: 'Inventory', icon: 'cube-outline', path: 'inventory', moduleKey: 'INVENTORY', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['category', 'quantity'],
     fields: [req('name', 'Item'), f('category', 'Category'), f('quantity', 'Quantity', 'number'), f('minStock', 'Minimum stock', 'number'), f('unit', 'Unit')] },
+  { key: 'academic-years', title: 'Academic years', icon: 'calendar-outline', path: 'academic-years', moduleKey: 'ACADEMIC_YEAR', readRoles: STAFF, writeRoles: ADMIN,
+    titleField: 'name', subtitleFields: ['startDate', 'endDate'], badgeField: 'isCurrent',
+    fields: [req('name', 'Name (e.g. 2026-27)'), req('startDate', 'Start date', 'date'), req('endDate', 'End date', 'date'), f('isCurrent', 'This is the current year', 'checkbox')] },
+  { key: 'fee-structures', title: 'Fee structures', icon: 'layers-outline', path: 'fee-structures', moduleKey: 'FEES', readRoles: ADMIN, writeRoles: ADMIN,
+    titleField: 'name', subtitleFields: [],
+    fields: [req('name', 'Name (e.g. Class 5 – 2026-27)'), req('academicYearId', 'Academic year ID'), f('classId', 'Class ID')] },
+  { key: 'payroll', title: 'Payroll', icon: 'cash-outline', path: 'payroll', moduleKey: 'PAYROLL', readRoles: ADMIN, writeRoles: ADMIN,
+    titleField: 'month', subtitleFields: ['net', 'basic', 'lopDays'], badgeField: 'status', fields: [],
+    runAction: { label: 'Run payroll', path: 'payroll/run', bodyKey: 'month', prompt: 'Run payroll for which month?', placeholder: 'YYYY-MM, e.g. 2026-12', pattern: /^\d{4}-(0[1-9]|1[0-2])$/,
+      hint: 'Creates draft salaries for all teachers, minus unpaid (absent) days.' } },
   { key: 'certificates', title: 'Certificates', icon: 'medal-outline', path: 'certificates', moduleKey: 'CERTIFICATES', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'type', subtitleFields: ['serialNo', 'issuedOn'],
     fields: [req('studentId', 'Student ID'), req('type', 'Type', 'select', ['BONAFIDE', 'TC', 'CONDUCT', 'ACHIEVEMENT']), f('serialNo', 'Serial no')] },
 ];
 
 export const findModule = (key: string | null) => SCHOOL_MODULES.find((m) => m.key === key);
+
+/** Singular name for "Add …" / "New …" titles. */
+const ONE: Record<string, string> = {
+  notifications: 'announcement', homework: 'homework', 'daily-activities': 'daily activity', leaves: 'leave request', timetable: 'timetable period',
+  exams: 'exam', 'fee-invoices': 'fee invoice', events: 'event', meetings: 'meeting', transport: 'transport route', portfolio: 'portfolio item',
+  students: 'student', teachers: 'teacher', parents: 'parent', classes: 'class', admissions: 'admission', inventory: 'inventory item',
+  certificates: 'certificate', 'academic-years': 'academic year', 'fee-structures': 'fee structure', payroll: 'payroll',
+};
+export const singular = (m?: SchoolModule) => (m ? ONE[m.key] || m.title.toLowerCase() : '');
 
 export function visibleModules(role: Role | undefined, entitled: Set<string>): SchoolModule[] {
   if (!role) return [];
@@ -99,7 +120,7 @@ const LABELS: Record<string, string> = {
   dueDate: 'Due', fromDate: 'From', toDate: 'To', startDate: 'Starts', endDate: 'Ends', date: 'Date', scheduledAt: 'When',
   issuedOn: 'Issued', admissionNo: 'Adm. no', rollNo: 'Roll', staffId: 'Staff ID', vehicleNo: 'Vehicle', driverName: 'Driver',
   driverPhone: 'Phone', applicantType: 'For', appliedClass: 'Class', serialNo: 'Serial', amount: '₹', day: 'Day', period: 'Period',
-  endTime: 'Until', capacity: 'Capacity', quantity: 'Qty', section: 'Section', board: 'Board', category: 'Category',
+  endTime: 'Until', capacity: 'Capacity', quantity: 'Qty', net: 'Net ₹', basic: 'Basic ₹', lopDays: 'LOP days', teacherId: 'Teacher', section: 'Section', board: 'Board', category: 'Category',
 };
 const isIsoDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);
 

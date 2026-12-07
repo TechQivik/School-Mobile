@@ -1,15 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import {
-  IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, NavController,
+  ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, NavController,
 } from '@ionic/angular';
+import { FamilyService } from '../../core/family.service';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { findModule, formatValue, labelFor } from '../../core/modules';
 import { chipClass, initials, tint } from '../../core/format';
 
-const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy']);
+const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy']);
 
 @Component({
   selector: 'app-module-detail',
@@ -48,7 +49,13 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
             @for (k of keys(); track k) {
               <div class="field">
                 <div class="k">{{ label(k) }}</div>
-                <div class="v">{{ fmt(item()[k]) }}</div>
+                <div class="v">{{ show(k) }}</div>
+              </div>
+            }
+            @if (signedCount() !== null) {
+              <div class="field">
+                <div class="k">Parent signatures</div>
+                <div class="v">{{ signedCount() }}{{ mySigned() ? ' · signed by you ✓' : '' }}</div>
               </div>
             }
             <div class="field">
@@ -95,6 +102,8 @@ export class ModuleDetailPage {
   private ui = inject(UiService);
   private nav = inject(NavController);
   private route = inject(ActivatedRoute);
+  private sheet = inject(ActionSheetController);
+  protected family = inject(FamilyService);
   protected mod = findModule(this.route.snapshot.paramMap.get('key'));
   private id = this.route.snapshot.paramMap.get('id');
 
@@ -106,7 +115,21 @@ export class ModuleDetailPage {
   private role = computed(() => this.auth.user()?.role);
   protected canDelete = computed(() => this.role() === 'SCHOOL_ADMIN' && !!this.item());
   protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && (this.role() === 'SCHOOL_ADMIN' || this.role() === 'TEACHER'));
-  protected canSignHomework = computed(() => this.mod?.key === 'homework' && (this.role() === 'PARENT' || this.role() === 'SCHOOL_ADMIN'));
+  protected canSignHomework = computed(() => this.mod?.key === 'homework' && (this.role() === 'SCHOOL_ADMIN' || (this.role() === 'PARENT' && this.unsignedKids().length > 0)));
+  /** Parent's children in this homework's class who have not signed yet. */
+  private unsignedKids = computed(() => {
+    const it = this.item();
+    if (!it || this.mod?.key !== 'homework') return [];
+    const signed = new Set((it.signatures || []).map((x: any) => String(x.studentId)));
+    return this.family.children().filter((c) => String(c.classId) === String(it.classId) && !signed.has(String(c._id)));
+  });
+  protected signedCount = computed(() => (this.mod?.key === 'homework' && this.item() ? (this.item().signatures || []).length : null));
+  protected mySigned = computed(() => {
+    const it = this.item();
+    if (!it || this.role() !== 'PARENT') return false;
+    const signed = new Set((it.signatures || []).map((x: any) => String(x.studentId)));
+    return this.family.children().some((c) => signed.has(String(c._id)));
+  });
   protected ini = computed(() => initials(String(this.item()?.[this.mod!.titleField] ?? '')));
   protected tone = computed(() => tint(String(this.item()?.[this.mod!.titleField] ?? '')));
 
@@ -117,12 +140,25 @@ export class ModuleDetailPage {
     return [...new Set(ordered)].filter((k) => !HIDDEN.has(k) && k !== this.mod!.titleField && k !== this.mod!.badgeField && k !== 'createdAt' && k in it);
   });
 
+  /** Shows the child's name instead of a raw id when the record is about the parent's own child. */
+  protected show(k: string) {
+    const v = this.item()?.[k];
+    if ((k === 'applicantId' || k === 'studentId') && this.family.nameOf(v)) return this.family.nameOf(v);
+    if (k === 'classId') {
+      const c = this.family.children().find((x) => String(x.classId) === String(v) && x.className);
+      if (c) return c.className!;
+    }
+    return this.fmt(v);
+  }
+
   protected label(k: string) {
+    if (k === 'classId' && this.family.isFamily()) return 'Class';
     return this.mod ? labelFor(this.mod, k) : k;
   }
 
   ionViewWillEnter() {
     this.load();
+    if (this.family.isFamily()) this.family.load();
   }
 
   async load() {
@@ -157,10 +193,25 @@ export class ModuleDetailPage {
   }
 
   async sign() {
-    const studentId = await this.ui.prompt('Student ID', 'Paste your child’s student ID');
+    let studentId: string | null = null;
+    if (this.role() === 'PARENT') {
+      const kids = this.unsignedKids();
+      if (kids.length === 1) studentId = kids[0]._id;
+      else {
+        studentId = await new Promise<string | null>(async (resolve) => {
+          const a = await this.sheet.create({
+            header: 'Sign for which child?',
+            buttons: [...kids.map((c) => ({ text: c.name, handler: () => resolve(c._id) })), { text: 'Cancel', role: 'cancel', handler: () => resolve(null) }],
+          });
+          await a.present();
+        });
+      }
+    } else {
+      studentId = await this.ui.prompt('Student ID', 'Paste the student ID');
+    }
     if (!studentId) return;
     try {
-      await this.api.post(`/school/homework/${this.id}/sign`, { studentId, parentId: this.auth.user()?.id });
+      await this.api.post(`/school/homework/${this.id}/sign`, { studentId });
       await this.ui.toast('Homework signed', 'success');
       this.load();
     } catch (e) {

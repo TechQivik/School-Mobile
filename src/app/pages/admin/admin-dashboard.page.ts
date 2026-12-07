@@ -108,6 +108,13 @@ export class AdminDashboardPage {
   }
 
   async load() {
+    // Show the last numbers instantly, then refresh.
+    const all0 = this.api.peek('/schools', { limit: 5 }), act0 = this.api.peek('/schools', { status: 'ACTIVE', limit: 1 }), pl0 = this.api.peek('/plans'), su0 = this.api.peek('/subscriptions');
+    if (all0 && act0 && pl0 && su0) {
+      this.recent.set(all0.data.items);
+      this.stats.set({ schools: all0.data.pagination.total, active: act0.data.pagination.total, plans: pl0.data.items.length, subs: su0.data.items.length });
+      this.loaded.set(true);
+    }
     try {
       const [all, active, plans, subs] = await Promise.all([
         this.api.get('/schools', { limit: 5 }),

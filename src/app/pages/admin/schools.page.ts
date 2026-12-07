@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import {
-  ActionSheetController, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSearchbar,
+  ActionSheetController, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSearchbar,
   IonSegment, IonSegmentButton, IonTitle, IonToolbar,
 } from '@ionic/angular';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 import { chipClass, initials, tint } from '../../core/format';
@@ -10,7 +11,7 @@ import { chipClass, initials, tint } from '../../core/format';
 @Component({
   selector: 'app-schools',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSearchbar, IonSegment, IonSegmentButton, IonIcon,
+  imports: [RouterLink, IonFab, IonFabButton, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSearchbar, IonSegment, IonSegmentButton, IonIcon,
     IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
@@ -47,6 +48,9 @@ import { chipClass, initials, tint } from '../../core/format';
         }
         @if (items().length) { <p class="hint">Tap a school to change its status.</p> }
       </div>
+      <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+        <ion-fab-button routerLink="/admin/schools/new" aria-label="Add school"><ion-icon name="add-outline" /></ion-fab-button>
+      </ion-fab>
     </ion-content>
   `,
   styles: `
@@ -55,7 +59,7 @@ import { chipClass, initials, tint } from '../../core/format';
     .grow { flex: 1; min-width: 0; }
     .t { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .st { font-size: 13px; color: var(--tq-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hint { text-align: center; font-size: 12px; color: #94a3b8; }
+    .hint { text-align: center; font-size: 12px; color: #94a3b8; padding-bottom: 70px; }
   `,
 })
 export class SchoolsPage {
@@ -74,8 +78,11 @@ export class SchoolsPage {
   }
 
   async load() {
+    const query = { search: this.q, status: this.status(), limit: 100 };
+    const cached = this.api.peek('/schools', query);
+    if (cached) this.items.set(cached.data.items);
     try {
-      const r = await this.api.get('/schools', { search: this.q, status: this.status(), limit: 100 });
+      const r = await this.api.get('/schools', query);
       this.items.set(r.data.items);
     } catch (e) {
       this.ui.error(e);

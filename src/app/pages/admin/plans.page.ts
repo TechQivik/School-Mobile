@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonTitle, IonToolbar } from '@ionic/angular';
+import { RouterLink } from '@angular/router';
+import { IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 
 @Component({
   selector: 'app-plans',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent],
+  imports: [RouterLink, IonFab, IonFabButton, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -18,7 +19,7 @@ import { UiService } from '../../core/ui.service';
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
         @for (p of items(); track p._id; let i = $index) {
-          <section class="plan tq-card" [class.featured]="i === items().length - 1 && items().length > 1">
+          <a class="plan tq-card" [routerLink]="['/admin/plans', p._id]" [class.featured]="i === items().length - 1 && items().length > 1">
             <div class="top">
               <div>
                 <div class="name">{{ p.name }}</div>
@@ -37,15 +38,21 @@ import { UiService } from '../../core/ui.service';
               @for (m of (p.modules || []).slice(0, 10); track m) { <span class="mod"><ion-icon name="checkmark-circle" />{{ pretty(m) }}</span> }
               @if ((p.modules || []).length > 10) { <span class="more">+{{ p.modules.length - 10 }} more</span> }
             </div>
-          </section>
+            <div class="edit"><ion-icon name="create-outline" /> Tap to edit</div>
+          </a>
         } @empty {
-          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="pricetags-outline" /></div><h3>No plans yet</h3><p>Create plans from the web admin panel.</p></div>
+          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="pricetags-outline" /></div><h3>No plans yet</h3><p>Tap + to create your first plan.</p></div>
         }
       </div>
+      <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+        <ion-fab-button routerLink="/admin/plans/new" aria-label="Create plan"><ion-icon name="add-outline" /></ion-fab-button>
+      </ion-fab>
     </ion-content>
   `,
   styles: `
-    .plan { padding: 18px; margin-bottom: 14px; }
+    .plan { display: block; padding: 18px; margin-bottom: 14px; text-decoration: none; color: var(--tq-text); }
+    .edit { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--tq-blue); }
+    .tq-page { padding-bottom: 96px; }
     .plan.featured { border: 2px solid var(--tq-blue); }
     .top { display: flex; justify-content: space-between; align-items: flex-start; }
     .name { font-weight: 750; font-size: 18px; letter-spacing: -0.3px; }
@@ -73,6 +80,8 @@ export class PlansPage {
   }
 
   async load() {
+    const cached = this.api.peek('/plans');
+    if (cached) this.items.set(cached.data.items);
     try {
       this.items.set((await this.api.get('/plans')).data.items);
     } catch (e) {

@@ -19,7 +19,10 @@ export const routes: Routes = [
   // Super Admin
   { path: 'admin', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/admin-dashboard.page').then((m) => m.AdminDashboardPage) },
   { path: 'admin/schools', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/schools.page').then((m) => m.SchoolsPage) },
+  { path: 'admin/schools/new', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/school-form.page').then((m) => m.SchoolFormPage) },
   { path: 'admin/plans', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/plans.page').then((m) => m.PlansPage) },
+  { path: 'admin/plans/new', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/plan-form.page').then((m) => m.PlanFormPage) },
+  { path: 'admin/plans/:id', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/plan-form.page').then((m) => m.PlanFormPage) },
   { path: 'admin/subscriptions', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/subscriptions.page').then((m) => m.SubscriptionsPage) },
 
   { path: 'profile', canActivate: [authGuard], loadComponent: () => import('./pages/profile/profile.page').then((m) => m.ProfilePage) },

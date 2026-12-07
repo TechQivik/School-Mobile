@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, schoolGuard, superAdminGuard } from './core/guards';
+import { authGuard, guestGuard, schoolAdminGuard, schoolGuard, superAdminGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
@@ -11,6 +11,10 @@ export const routes: Routes = [
   { path: 'm/:key', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-list/module-list.page').then((m) => m.ModuleListPage) },
   { path: 'm/:key/new', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-form/module-form.page').then((m) => m.ModuleFormPage) },
   { path: 'm/:key/:id', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-detail/module-detail.page').then((m) => m.ModuleDetailPage) },
+
+  // School Admin: create / block logins for teachers, parents and students
+  { path: 'users', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/users/users.page').then((m) => m.UsersPage) },
+  { path: 'users/new', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/users/user-form.page').then((m) => m.UserFormPage) },
 
   // Super Admin
   { path: 'admin', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/admin-dashboard.page').then((m) => m.AdminDashboardPage) },

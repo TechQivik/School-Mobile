@@ -135,6 +135,7 @@ export class HomePage {
     if (u && (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') && ents.has('STUDENT_ATTENDANCE')) {
       list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
     }
+    if (u?.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' });
     for (const m of visibleModules(u?.role, ents)) list.push({ title: m.title, url: `/m/${m.key}`, icon: m.icon });
     return list.map((t) => ({ ...t, ...tint(t.title) }));
   });

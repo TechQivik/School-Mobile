@@ -33,3 +33,11 @@ export const guestGuard: CanActivateFn = async () => {
   const user = await auth.restore();
   return user ? router.parseUrl(auth.homeUrl()) : true;
 };
+
+export const schoolAdminGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = await auth.restore();
+  if (!user) return router.parseUrl('/login');
+  return user.role === 'SCHOOL_ADMIN' ? true : router.parseUrl(auth.homeUrl());
+};

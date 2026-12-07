@@ -137,6 +137,7 @@ export class App {
     if ((u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') && this.auth.modules().has('STUDENT_ATTENDANCE')) {
       list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
     }
+    if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' });
     return list;
   });
 

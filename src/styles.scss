@@ -149,3 +149,7 @@ ion-fab-button { --background: var(--tq-gradient); --box-shadow: 0 8px 20px rgba
 
 ion-segment.tq-segment { --background: #eef1f8; border-radius: 12px; padding: 3px; }
 ion-segment.tq-segment ion-segment-button { --indicator-color: #fff; --color-checked: var(--tq-blue); --border-radius: 10px; min-height: 36px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+
+/* "Login created" popup: keep the line breaks and make the details easy to read */
+.tq-credentials .alert-message { white-space: pre-line; font-size: 15px; color: var(--tq-text); }
+.tq-credentials .alert-sub-title { color: var(--tq-green); font-weight: 600; }

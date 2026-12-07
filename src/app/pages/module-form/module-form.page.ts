@@ -8,7 +8,16 @@ import {
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
-import { Field, findModule, singular } from '../../core/modules';
+import { Field, RefSource, findModule, singular } from '../../core/modules';
+
+/** Where each pick-list gets its options, and how an option is shown. */
+const REF_SOURCES: Record<RefSource, { path: string; label: (x: any) => string; empty: string }> = {
+  classes: { path: '/school/classes', label: (c) => `${c.name}${c.section ? ' - ' + c.section : ''}`, empty: 'No classes yet. Add one in Classes first.' },
+  students: { path: '/school/students', label: (s) => `${s.name}${s.admissionNo ? ' (' + s.admissionNo + ')' : ''}`, empty: 'No students yet. Add one in Students first.' },
+  'academic-years': { path: '/school/academic-years', label: (y) => `${y.name}${y.isCurrent ? ' (current)' : ''}`, empty: 'No academic years yet. Add one in Academic years first.' },
+  subjects: { path: '/school/subjects', label: (x) => `${x.name}${x.code ? ' (' + x.code + ')' : ''}`, empty: 'No subjects yet.' },
+  teachers: { path: '/school/teachers', label: (t) => `${t.name}${t.staffId ? ' (' + t.staffId + ')' : ''}`, empty: 'No teachers yet. Add one in Teachers first.' },
+};
 import { FamilyService } from '../../core/family.service';
 
 @Component({
@@ -48,6 +57,18 @@ import { FamilyService } from '../../core/family.service';
           }
           @for (f of fields; track f.key) {
             @switch (f.type) {
+              @case ('ref') {
+                @if (refs()[f.ref!] === undefined) {
+                  <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" disabled placeholder="Loading…" />
+                } @else if (refs()[f.ref!]!.length) {
+                  <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                    [(ngModel)]="model[f.key]" [name]="f.key">
+                    @for (o of refs()[f.ref!]; track o._id) { <ion-select-option [value]="o._id">{{ refLabel(f, o) }}</ion-select-option> }
+                  </ion-select>
+                } @else {
+                  <div class="warn small"><ion-icon name="alert-circle-outline" /><span><b>{{ f.label }}{{ f.required ? ' *' : '' }}:</b> {{ refEmpty(f) }}</span></div>
+                }
+              }
               @case ('select') {
                 <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet"
                   [(ngModel)]="model[f.key]" [name]="f.key">
@@ -85,6 +106,7 @@ import { FamilyService } from '../../core/family.service';
     .submit { margin-top: 16px; }
     .warn { display: flex; gap: 10px; align-items: flex-start; padding: 12px; margin-bottom: 14px; border-radius: 12px; background: #fff8eb; color: #92400e; font-size: 13.5px; }
     .warn ion-icon { font-size: 20px; flex: 0 0 20px; }
+    .warn.small { font-size: 13px; }
   `,
 })
 export class ModuleFormPage {
@@ -104,8 +126,18 @@ export class ModuleFormPage {
   protected parentLeave = this.mod?.key === 'leaves' && this.auth.user()?.role === 'PARENT';
   protected fields: Field[] = (this.mod?.fields || []).filter((f) => !(this.parentLeave && (f.key === 'applicantType' || f.key === 'applicantId')));
   protected childId = '';
+  protected refs = signal<Partial<Record<RefSource, any[]>>>({});
+  protected refLabel = (f: Field, o: any) => REF_SOURCES[f.ref!].label(o);
+  protected refEmpty = (f: Field) => REF_SOURCES[f.ref!].empty;
 
   constructor() {
+    // Load every pick-list this form needs (shown instantly from cache when available).
+    for (const src of new Set(this.fields.filter((f) => f.type === 'ref').map((f) => f.ref!))) {
+      const q = { limit: 100 };
+      const cached = this.api.peek(REF_SOURCES[src].path, q);
+      if (cached) this.refs.update((r) => ({ ...r, [src]: cached.data.items }));
+      this.api.get(REF_SOURCES[src].path, q).then((r) => this.refs.update((x) => ({ ...x, [src]: r.data.items || [] }))).catch(() => this.refs.update((x) => ({ ...x, [src]: x[src] || [] })));
+    }
     if (this.parentLeave) {
       this.family.load().then((kids) => {
         if (kids.length === 1) this.childId = kids[0]._id;

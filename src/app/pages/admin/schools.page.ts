@@ -1,50 +1,62 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import {
-  ActionSheetController, IonBadge, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonMenuButton, IonRefresher,
-  IonRefresherContent, IonSearchbar, IonSegment, IonSegmentButton, IonText, IonTitle, IonToolbar,
+  ActionSheetController, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSearchbar,
+  IonSegment, IonSegmentButton, IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
+import { chipClass, initials, tint } from '../../core/format';
 
 @Component({
   selector: 'app-schools',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSearchbar, IonSegment, IonSegmentButton, IonList, IonItem,
-    IonLabel, IonBadge, IonRefresher, IonRefresherContent, IonText],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSearchbar, IonSegment, IonSegmentButton, IonIcon,
+    IonRefresher, IonRefresherContent],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary">
+    <ion-header class="tq-header ion-no-border">
+      <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>Schools</ion-title>
       </ion-toolbar>
-      <ion-toolbar><ion-searchbar placeholder="Search schools" [debounce]="400" (ionInput)="q = $any($event.target).value || ''; load()" /></ion-toolbar>
-      <ion-toolbar>
-        <ion-segment [value]="status()" (ionChange)="status.set($any($event.detail.value)); load()">
-          <ion-segment-button value="">All</ion-segment-button>
-          <ion-segment-button value="ACTIVE">Active</ion-segment-button>
-          <ion-segment-button value="PENDING">Pending</ion-segment-button>
-          <ion-segment-button value="SUSPENDED">Suspended</ion-segment-button>
-        </ion-segment>
+      <ion-toolbar class="tq-sub">
+        <ion-searchbar class="tq-search" placeholder="Search schools" [debounce]="400" (ionInput)="q = $any($event.target).value || ''; load()" />
+        <div class="seg">
+          <ion-segment class="tq-segment" [value]="status()" (ionChange)="status.set($any($event.detail.value)); load()" [scrollable]="true">
+            <ion-segment-button value="">All</ion-segment-button>
+            <ion-segment-button value="ACTIVE">Active</ion-segment-button>
+            <ion-segment-button value="PENDING">Pending</ion-segment-button>
+            <ion-segment-button value="SUSPENDED">Suspended</ion-segment-button>
+          </ion-segment>
+        </div>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
-      <ion-list>
+      <div class="tq-page">
         @for (s of items(); track s._id) {
-          <ion-item button (click)="actions(s)">
-            <ion-label>
-              <h3>{{ s.name }}</h3>
-              <p>{{ s.code }}{{ s.city ? ' · ' + s.city : '' }}{{ s.email ? ' · ' + s.email : '' }}</p>
-            </ion-label>
-            <ion-badge slot="end" [color]="color(s.status)">{{ s.status }}</ion-badge>
-          </ion-item>
+          <button class="row tq-card" type="button" (click)="actions(s)">
+            <div class="tq-avatar" [style.background]="tone(s.name).bg" [style.color]="tone(s.name).fg">{{ ini(s.name) }}</div>
+            <div class="grow">
+              <div class="t">{{ s.name }}</div>
+              <div class="st">{{ s.code }}{{ s.city ? ' · ' + s.city : '' }}{{ s.email ? ' · ' + s.email : '' }}</div>
+            </div>
+            <span [class]="'tq-chip ' + chip(s.status)">{{ s.status }}</span>
+          </button>
         } @empty {
-          <div class="state"><ion-text color="medium"><p>No schools found.</p></ion-text></div>
+          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="business-outline" /></div><h3>No schools found</h3><p>Try another search or filter.</p></div>
         }
-      </ion-list>
+        @if (items().length) { <p class="hint">Tap a school to change its status.</p> }
+      </div>
     </ion-content>
   `,
-  styles: `.state { text-align: center; padding: 48px; }`,
+  styles: `
+    .seg { padding: 0 12px 10px; }
+    .row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; text-align: left; font: inherit; color: var(--tq-text); }
+    .grow { flex: 1; min-width: 0; }
+    .t { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .st { font-size: 13px; color: var(--tq-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hint { text-align: center; font-size: 12px; color: #94a3b8; }
+  `,
 })
 export class SchoolsPage {
   private api = inject(ApiService);
@@ -53,13 +65,12 @@ export class SchoolsPage {
   protected items = signal<any[]>([]);
   protected status = signal('');
   protected q = '';
+  protected chip = chipClass;
+  protected ini = initials;
+  protected tone = tint;
 
   ionViewWillEnter() {
     this.load();
-  }
-
-  protected color(s: string) {
-    return s === 'ACTIVE' ? 'success' : s === 'SUSPENDED' ? 'danger' : 'warning';
   }
 
   async load() {
@@ -80,7 +91,7 @@ export class SchoolsPage {
     const set = (status: string) => async () => {
       try {
         await this.api.patch(`/schools/${s._id}/status`, { status });
-        await this.ui.toast(`${s.name} is now ${status}`, 'success');
+        await this.ui.toast(`${s.name} is now ${status.toLowerCase()}`, 'success');
         this.load();
       } catch (e) {
         this.ui.error(e);
@@ -90,9 +101,9 @@ export class SchoolsPage {
       header: s.name,
       subHeader: `Current status: ${s.status}`,
       buttons: [
-        ...(s.status !== 'ACTIVE' ? [{ text: 'Activate', handler: set('ACTIVE') }] : []),
-        ...(s.status !== 'PENDING' ? [{ text: 'Mark as pending', handler: set('PENDING') }] : []),
-        ...(s.status !== 'SUSPENDED' ? [{ text: 'Suspend', role: 'destructive', handler: set('SUSPENDED') }] : []),
+        ...(s.status !== 'ACTIVE' ? [{ text: 'Activate', icon: 'checkmark-circle', handler: set('ACTIVE') }] : []),
+        ...(s.status !== 'PENDING' ? [{ text: 'Mark as pending', icon: 'time-outline', handler: set('PENDING') }] : []),
+        ...(s.status !== 'SUSPENDED' ? [{ text: 'Suspend', icon: 'close-circle', role: 'destructive', handler: set('SUSPENDED') }] : []),
         { text: 'Cancel', role: 'cancel' },
       ],
     });

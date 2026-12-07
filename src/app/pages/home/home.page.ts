@@ -1,66 +1,132 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
-  IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonText, IonTitle, IonToolbar,
+  IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar,
 } from '@ionic/angular';
+import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { visibleModules } from '../../core/modules';
+import { findModule, formatValue, visibleModules } from '../../core/modules';
+import { greeting, initials, roleLabel, tint, todayLabel } from '../../core/format';
+
+interface Stat { label: string; value: number | null; icon: string; url: string; }
 
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonText, IonRefresher, IonRefresherContent],
+  imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary">
+    <ion-header class="tq-header ion-no-border">
+      <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>Home</ion-title>
+        <ion-buttons slot="end">
+          <a class="me" routerLink="/profile" aria-label="My profile">{{ userInitials() }}</a>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
-    <ion-content class="ion-padding">
+
+    <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
+      <div class="tq-page">
+        <section class="tq-hero">
+          <div class="date">{{ today }}</div>
+          <h2>{{ hello() }}, {{ firstName() }}</h2>
+          <span class="role">{{ role() }}</span>
+        </section>
 
-      <div class="hello">
-        <h2>{{ greeting() }}, {{ firstName() }} 👋</h2>
-        <p>What would you like to do today?</p>
+        @if (stats().length) {
+          <div class="stats">
+            @for (s of stats(); track s.label) {
+              <a class="stat tq-card" [routerLink]="s.url">
+                <ion-icon [name]="s.icon" />
+                <div class="val">
+                  @if (s.value === null) { <ion-skeleton-text animated style="width: 36px; height: 22px" /> } @else { {{ s.value }} }
+                </div>
+                <div class="lbl">{{ s.label }}</div>
+              </a>
+            }
+          </div>
+        }
+
+        <div class="tq-section-title">Quick access</div>
+        @if (tiles().length) {
+          <div class="grid">
+            @for (t of tiles(); track t.url) {
+              <a class="tile tq-card" [routerLink]="t.url">
+                <div class="ico" [style.background]="t.bg" [style.color]="t.fg"><ion-icon [name]="t.icon" /></div>
+                <span>{{ t.title }}</span>
+              </a>
+            }
+          </div>
+        } @else {
+          <div class="tq-card tq-empty">
+            <div class="ico"><ion-icon name="grid-outline" /></div>
+            <h3>No modules yet</h3>
+            <p>Your school’s subscription plan does not include any modules for your role. Please contact your school admin.</p>
+          </div>
+        }
+
+        @if (hasNotices()) {
+          <div class="tq-section-title">
+            Latest announcements
+            <a routerLink="/m/notifications" class="all">View all</a>
+          </div>
+          <div class="tq-card notices">
+            @for (n of notices(); track n._id) {
+              <a class="notice" [routerLink]="['/m/notifications', n._id]">
+                <div class="nico"><ion-icon name="megaphone-outline" /></div>
+                <div class="ntext">
+                  <div class="ntitle">{{ n.title }}</div>
+                  <div class="nbody">{{ n.body || 'No details' }}</div>
+                </div>
+                <div class="ndate">{{ fmt(n.createdAt) }}</div>
+              </a>
+            } @empty {
+              <div class="none">No announcements yet.</div>
+            }
+          </div>
+        }
       </div>
-
-      @if (tiles().length) {
-        <div class="grid">
-          @for (t of tiles(); track t.url) {
-            <a class="tile" [routerLink]="t.url">
-              <div class="icon" [style.background]="t.bg"><ion-icon [name]="t.icon" /></div>
-              <span>{{ t.title }}</span>
-            </a>
-          }
-        </div>
-      } @else {
-        <ion-text color="medium">
-          <p class="empty">No modules are available for your account yet. Ask your school admin to check the subscription plan.</p>
-        </ion-text>
-      }
     </ion-content>
   `,
   styles: `
-    .hello h2 { margin: 4px 0 4px; font-size: 22px; font-weight: 700; }
-    .hello p { margin: 0 0 20px; color: var(--ion-color-medium); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
-    .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; background: var(--ion-card-background, #fff);
-      border-radius: 16px; text-decoration: none; color: var(--ion-text-color); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); text-align: center; }
-    .tile span { font-size: 13px; font-weight: 500; }
-    .icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-size: 24px; }
-    .empty { text-align: center; margin-top: 40px; }
+    .me { width: 34px; height: 34px; margin-right: 10px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+      color: #fff; text-decoration: none; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.3); }
+    .date { font-size: 13px; opacity: 0.85; }
+    .tq-hero h2 { margin: 6px 0 12px; font-size: 24px; font-weight: 750; letter-spacing: -0.5px; }
+    .role { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 650; background: rgba(255, 255, 255, 0.18); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+    .stat { padding: 14px 12px; text-decoration: none; color: var(--tq-text); display: flex; flex-direction: column; gap: 2px; }
+    .stat ion-icon { font-size: 20px; color: var(--tq-blue); margin-bottom: 6px; }
+    .val { font-size: 22px; font-weight: 750; letter-spacing: -0.5px; min-height: 28px; }
+    .lbl { font-size: 12px; color: var(--tq-muted); font-weight: 500; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 10px; }
+    .tile { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 6px 14px; text-decoration: none; color: var(--tq-text); text-align: center; }
+    .tile span { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+    .tile:active { transform: scale(0.97); }
+    .ico { width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; font-size: 24px; }
+    .all { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--tq-blue); text-decoration: none; font-weight: 600; }
+    .notices { overflow: hidden; }
+    .notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px; text-decoration: none; color: var(--tq-text); }
+    .notice + .notice { border-top: 1px solid var(--tq-border); }
+    .nico { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 11px; display: grid; place-items: center; background: #fff5e0; color: #b45309; font-size: 19px; }
+    .ntext { flex: 1; min-width: 0; }
+    .ntitle { font-weight: 650; font-size: 15px; }
+    .nbody { font-size: 13px; color: var(--tq-muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ndate { font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
+    .none { padding: 18px; text-align: center; color: var(--tq-muted); font-size: 14px; }
   `,
 })
 export class HomePage {
   private auth = inject(AuthService);
-  private colors = ['#2563eb', '#16a34a', '#8b5cf6', '#f59e0b', '#0ea5e9', '#ec4899', '#14b8a6', '#ef4444'];
+  private api = inject(ApiService);
+  protected today = todayLabel();
+  protected fmt = formatValue;
 
   protected firstName = computed(() => (this.auth.user()?.name || '').split(' ')[0]);
-  protected greeting = computed(() => {
-    const h = new Date().getHours();
-    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  });
+  protected hello = computed(() => greeting());
+  protected role = computed(() => roleLabel(this.auth.user()?.role));
+  protected userInitials = computed(() => initials(this.auth.user()?.name));
 
   protected tiles = computed(() => {
     const u = this.auth.user();
@@ -70,11 +136,46 @@ export class HomePage {
       list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
     }
     for (const m of visibleModules(u?.role, ents)) list.push({ title: m.title, url: `/m/${m.key}`, icon: m.icon });
-    return list.map((t, i) => ({ ...t, bg: this.colors[i % this.colors.length] }));
+    return list.map((t) => ({ ...t, ...tint(t.title) }));
   });
+
+  protected stats = signal<Stat[]>([]);
+  protected notices = signal<any[]>([]);
+  protected hasNotices = computed(() => visibleModules(this.auth.user()?.role, this.auth.modules()).some((m) => m.key === 'notifications'));
+
+  ionViewWillEnter() {
+    this.loadDashboard();
+  }
+
+  /** Counts come from each module's list total, so they always match what the user can open. */
+  private statKeys(): string[] {
+    const role = this.auth.user()?.role;
+    if (role === 'SCHOOL_ADMIN') return ['students', 'teachers', 'leaves'];
+    if (role === 'TEACHER') return ['students', 'homework', 'leaves'];
+    return ['homework', 'notifications', 'events'];
+  }
+
+  async loadDashboard() {
+    const allowed = new Set(visibleModules(this.auth.user()?.role, this.auth.modules()).map((m) => m.key));
+    const keys = this.statKeys().filter((k) => allowed.has(k));
+    const labels: Record<string, string> = { students: 'Students', teachers: 'Teachers', leaves: 'Leave requests', homework: 'Homework', notifications: 'Notices', events: 'Events' };
+    this.stats.set(keys.map((k) => ({ label: labels[k], value: null, icon: findModule(k)!.icon, url: `/m/${k}` })));
+
+    const counts = await Promise.all(keys.map((k) => this.api.get(`/school/${findModule(k)!.path}`, { limit: 1 }).then((r) => r.data.pagination.total as number).catch(() => 0)));
+    this.stats.set(keys.map((k, i) => ({ label: labels[k], value: counts[i], icon: findModule(k)!.icon, url: `/m/${k}` })));
+
+    if (this.hasNotices()) {
+      try {
+        this.notices.set((await this.api.get('/school/notifications', { limit: 3 })).data.items);
+      } catch {
+        this.notices.set([]);
+      }
+    }
+  }
 
   async refresh(ev: CustomEvent) {
     await this.auth.loadModules();
+    await this.loadDashboard();
     (ev.target as HTMLIonRefresherElement).complete();
   }
 }

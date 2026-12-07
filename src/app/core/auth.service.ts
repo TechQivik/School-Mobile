@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { ApiService } from './api.service';
+import { ApiError, ApiService } from './api.service';
 
 export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
 export interface User {
@@ -11,7 +11,6 @@ export interface User {
   schoolId?: string | null;
   branchId?: string | null;
 }
-export type Portal = 'super-admin' | 'school';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -46,9 +45,20 @@ export class AuthService {
     return this.restored;
   }
 
-  async login(portal: Portal, email: string, password: string): Promise<User> {
-    const path = portal === 'super-admin' ? '/auth/super-admin/login' : '/auth/school/login';
-    const r = await this.api.post(path, { email: email.trim(), password });
+  /**
+   * One login for everyone. The backend has two login endpoints, so we try the school one first
+   * (admins, teachers, parents, students) and, if that email is not a school user, the Super Admin one.
+   * The server rejects an unknown email for a portal before checking the password, so the extra try is cheap.
+   */
+  async login(email: string, password: string): Promise<User> {
+    const body = { email: email.trim(), password };
+    let r: any;
+    try {
+      r = await this.api.post('/auth/school/login', body);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 401) throw e;
+      r = await this.api.post('/auth/super-admin/login', body); // 401 here means wrong email or password
+    }
     if (!r.data?.token) throw new Error('Server did not return a mobile token. Update the backend.');
     await this.api.setToken(r.data.token);
     this.user.set(r.data.user);

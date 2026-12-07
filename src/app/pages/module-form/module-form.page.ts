@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
   IonBackButton, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonInput, IonItem, IonList, IonSelect,
-  IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, NavController,
+  IonSelectOption, IonSpinner, IonTextarea, IonIcon, IonTitle, IonToolbar, NavController,
 } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -14,45 +14,51 @@ import { findModule } from '../../core/modules';
   selector: 'app-module-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonList, IonItem, IonInput, IonTextarea,
-    IonSelect, IonSelectOption, IonCheckbox, IonButton, IonSpinner],
+    IonSelect, IonSelectOption, IonCheckbox, IonButton, IonSpinner, IonIcon],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary">
-        <ion-buttons slot="start"><ion-back-button [defaultHref]="'/m/' + mod?.key" /></ion-buttons>
+    <ion-header class="tq-header ion-no-border">
+      <ion-toolbar class="tq-toolbar">
+        <ion-buttons slot="start"><ion-back-button [defaultHref]="'/m/' + mod?.key" text="" /></ion-buttons>
         <ion-title>New {{ mod?.title?.toLowerCase() }}</ion-title>
       </ion-toolbar>
     </ion-header>
-    <ion-content class="ion-padding">
+    <ion-content>
       @if (mod) {
-        <form (ngSubmit)="save()">
+        <form class="tq-page" (ngSubmit)="save()">
+          <div class="intro">
+            <div class="ico"><ion-icon [name]="mod.icon" /></div>
+            <div><h2>Add {{ mod.title.toLowerCase() }}</h2><p>Fields marked * are required.</p></div>
+          </div>
+          <div class="tq-card tq-pad">
           @if (isAdmin && branches().length > 1) {
-            <ion-select class="field" fill="outline" label="Branch" labelPlacement="floating" interface="action-sheet" [(ngModel)]="branchId" name="branchId">
+            <ion-select class="tq-input" fill="outline" label="Branch" labelPlacement="floating" interface="action-sheet" [(ngModel)]="branchId" name="branchId">
               @for (b of branches(); track b._id) { <ion-select-option [value]="b._id">{{ b.name }}</ion-select-option> }
             </ion-select>
           }
           @for (f of mod.fields; track f.key) {
             @switch (f.type) {
               @case ('select') {
-                <ion-select class="field" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet"
+                <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet"
                   [(ngModel)]="model[f.key]" [name]="f.key">
                   @for (o of f.options; track o) { <ion-select-option [value]="o">{{ o }}</ion-select-option> }
                 </ion-select>
               }
               @case ('textarea') {
-                <ion-textarea class="field" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" [autoGrow]="true" rows="3"
+                <ion-textarea class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" [autoGrow]="true" rows="3"
                   [(ngModel)]="model[f.key]" [name]="f.key" />
               }
               @case ('checkbox') {
                 <ion-list><ion-item lines="none"><ion-checkbox [(ngModel)]="model[f.key]" [name]="f.key">{{ f.label }}</ion-checkbox></ion-item></ion-list>
               }
               @default {
-                <ion-input class="field" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked"
+                <ion-input class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked"
                   [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'"
                   [inputmode]="f.type === 'number' ? 'decimal' : 'text'" [(ngModel)]="model[f.key]" [name]="f.key" />
               }
             }
           }
-          <ion-button expand="block" type="submit" [disabled]="busy()" class="submit">
+          </div>
+          <ion-button expand="block" type="submit" [disabled]="busy()" class="submit tq-btn tq-btn-gradient">
             @if (busy()) { <ion-spinner name="crescent" /> } @else { Save }
           </ion-button>
         </form>
@@ -60,8 +66,12 @@ import { findModule } from '../../core/modules';
     </ion-content>
   `,
   styles: `
-    .field { margin-bottom: 14px; }
-    .submit { margin-top: 12px; height: 48px; --border-radius: 12px; }
+    .intro { display: flex; gap: 12px; align-items: center; margin: 4px 2px 14px; }
+    .intro .ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #eef3ff; color: var(--tq-blue); }
+    .intro h2 { margin: 0; font-size: 18px; font-weight: 750; letter-spacing: -0.3px; }
+    .intro p { margin: 2px 0 0; font-size: 13px; color: var(--tq-muted); }
+    .tq-card ion-input:last-child, .tq-card ion-textarea:last-child, .tq-card ion-select:last-child { margin-bottom: 0; }
+    .submit { margin-top: 16px; }
   `,
 })
 export class ModuleFormPage {

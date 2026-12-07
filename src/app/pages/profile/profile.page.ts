@@ -1,53 +1,83 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import {
-  IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonTitle, IonToolbar,
-} from '@ionic/angular';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
-import { API_URL, APP_NAME } from '../../core/config';
+import { UiService } from '../../core/ui.service';
+import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
+import { initials, roleLabel } from '../../core/format';
 
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonList, IonItem, IonLabel, IonIcon, IonButton],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton],
   template: `
-    <ion-header>
-      <ion-toolbar color="primary">
+    <ion-header class="tq-header ion-no-border">
+      <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>My profile</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      <div class="head">
-        <div class="avatar">{{ initials() }}</div>
-        <h2>{{ auth.user()?.name }}</h2>
-        <p>{{ auth.user()?.email }}</p>
-      </div>
-      <ion-list inset>
-        <ion-item><ion-icon slot="start" name="person-outline" /><ion-label><p>Role</p><h3>{{ auth.user()?.role }}</h3></ion-label></ion-item>
-        <ion-item><ion-icon slot="start" name="server-outline" /><ion-label><p>Server</p><h3 class="small">{{ api }}</h3></ion-label></ion-item>
-        <ion-item><ion-icon slot="start" name="school-outline" /><ion-label><p>App</p><h3>{{ appName }} · v1.0.0</h3></ion-label></ion-item>
-      </ion-list>
-      <div class="ion-padding">
-        <ion-button expand="block" color="danger" fill="outline" (click)="auth.logout()">
+      <div class="cover"></div>
+      <div class="tq-page body">
+        <section class="tq-card head">
+          <div class="avatar">{{ ini() }}</div>
+          <h2>{{ auth.user()?.name }}</h2>
+          <p>{{ auth.user()?.email }}</p>
+          <span class="tq-chip info">{{ role() }}</span>
+        </section>
+
+        <div class="tq-section-title">Account</div>
+        <section class="tq-card rows">
+          <div class="r"><ion-icon name="person-outline" /><div><div class="k">Full name</div><div class="v">{{ auth.user()?.name }}</div></div></div>
+          <div class="r"><ion-icon name="mail-outline" /><div><div class="k">Email</div><div class="v">{{ auth.user()?.email }}</div></div></div>
+          <div class="r"><ion-icon name="shield-checkmark-outline" /><div><div class="k">Role</div><div class="v">{{ role() }}</div></div></div>
+        </section>
+
+        <div class="tq-section-title">About</div>
+        <section class="tq-card about">
+          <img src="brand/logo-techqivik.png" [alt]="company + ' logo'" />
+          <div class="app">{{ appName }} · v{{ version }}</div>
+          <div class="tag">{{ tagline }}</div>
+        </section>
+
+        <ion-button class="tq-btn signout" expand="block" color="danger" fill="outline" (click)="signOut()">
           <ion-icon slot="start" name="log-out-outline" /> Sign out
         </ion-button>
       </div>
     </ion-content>
   `,
   styles: `
-    .head { text-align: center; padding: 28px 16px 8px; }
-    .avatar { width: 80px; height: 80px; margin: 0 auto 12px; border-radius: 50%; background: linear-gradient(135deg, #2563eb, #8b5cf6);
-      color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 700; }
-    h2 { margin: 0; font-weight: 700; }
-    .head p { margin: 4px 0 0; color: var(--ion-color-medium); }
-    .small { font-size: 12px; white-space: normal; }
+    .cover { height: 90px; background: var(--tq-gradient); }
+    .body { margin-top: -70px; }
+    .head { text-align: center; padding: 22px 16px 18px; }
+    .avatar { width: 84px; height: 84px; margin: 0 auto 12px; border-radius: 26px; background: var(--tq-gradient); color: #fff; display: grid; place-items: center;
+      font-size: 28px; font-weight: 750; box-shadow: 0 10px 24px rgba(20, 71, 230, 0.3); border: 4px solid #fff; }
+    h2 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -0.3px; }
+    .head p { margin: 4px 0 12px; color: var(--tq-muted); font-size: 14px; word-break: break-all; }
+    .rows { padding: 4px 16px; }
+    .r { display: flex; gap: 14px; align-items: center; padding: 13px 0; }
+    .r + .r { border-top: 1px solid var(--tq-border); }
+    .r ion-icon { font-size: 20px; color: var(--tq-blue); background: #eef3ff; padding: 9px; border-radius: 11px; }
+    .k { font-size: 12px; color: var(--tq-muted); font-weight: 600; }
+    .v { font-size: 15px; font-weight: 550; margin-top: 2px; word-break: break-all; }
+    .about { text-align: center; padding: 20px 16px; }
+    .about img { width: 60%; max-width: 220px; }
+    .app { margin-top: 10px; font-weight: 650; font-size: 14px; }
+    .tag { font-size: 12.5px; color: var(--tq-muted); margin-top: 2px; }
+    .signout { margin-top: 20px; }
   `,
 })
 export class ProfilePage {
   protected auth = inject(AuthService);
-  protected api = API_URL;
+  private ui = inject(UiService);
   protected appName = APP_NAME;
-  protected initials() {
-    return (this.auth.user()?.name || '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+  protected company = COMPANY;
+  protected tagline = TAGLINE;
+  protected version = APP_VERSION;
+  protected ini = computed(() => initials(this.auth.user()?.name));
+  protected role = computed(() => roleLabel(this.auth.user()?.role));
+
+  async signOut() {
+    if (await this.ui.confirm('Sign out?', 'You will need your email and password to sign in again.', 'Sign out')) this.auth.logout();
   }
 }

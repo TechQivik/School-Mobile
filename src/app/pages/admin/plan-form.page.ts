@@ -11,7 +11,7 @@ import { UiService } from '../../core/ui.service';
 /** Every module a plan can unlock (same list as the website). */
 export const ALL_MODULES = ['STUDENTS', 'TEACHERS', 'PARENTS', 'ADMISSIONS', 'ACADEMIC_YEAR', 'STUDENT_ATTENDANCE', 'STAFF_ATTENDANCE', 'DAILY_ACTIVITIES',
   'HOMEWORK', 'LEAVE', 'EXAMS', 'FEES', 'TIMETABLE', 'ONLINE_PAYMENT', 'CHAT', 'NOTIFICATIONS', 'TRANSPORT', 'PAYROLL', 'INVENTORY', 'EVENTS',
-  'CERTIFICATES', 'PORTFOLIO', 'ONLINE_ADMISSION', 'MEETINGS', 'REPORTS', 'WEBSITE', 'MULTI_BRANCH'];
+  'CERTIFICATES', 'PORTFOLIO', 'ONLINE_ADMISSION', 'MEETINGS', 'REPORTS', 'WEBSITE', 'MULTI_BRANCH', 'AI_ASSISTANT'];
 
 /** Super Admin: create or edit a subscription plan and pick its modules. */
 @Component({

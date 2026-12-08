@@ -14,7 +14,7 @@ import { Field, RefSource, findModule, singular } from '../../core/modules';
 const REF_SOURCES: Record<RefSource, { path: string; label: (x: any) => string; empty: string }> = {
   classes: { path: '/school/classes', label: (c) => `${c.name}${c.section ? ' - ' + c.section : ''}`, empty: 'No classes yet. Add one in Classes first.' },
   students: { path: '/school/students', label: (s) => `${s.name}${s.admissionNo ? ' (' + s.admissionNo + ')' : ''}`, empty: 'No students yet. Add one in Students first.' },
-  'academic-years': { path: '/school/academic-years', label: (y) => `${y.name}${y.isCurrent ? ' (current)' : ''}`, empty: 'No academic years yet. Add one in Academic years first.' },
+  'academic-years': { path: '/school/academic-years', label: (y) => `${y.name}${y.isCurrent ? ' (current)' : ''}`, empty: 'No academic years yet. Open Academic years in the menu and add one first (e.g. 2026-27).' },
   subjects: { path: '/school/subjects', label: (x) => `${x.name}${x.code ? ' (' + x.code + ')' : ''}`, empty: 'No subjects yet.' },
   teachers: { path: '/school/teachers', label: (t) => `${t.name}${t.staffId ? ' (' + t.staffId + ')' : ''}`, empty: 'No teachers yet. Add one in Teachers first.' },
 };

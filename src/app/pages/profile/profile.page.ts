@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
+import { IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
+import { FamilyTabsComponent } from '../family/family-tabs.component';
+import { AiService, RewardsService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
@@ -8,7 +10,7 @@ import { initials, roleLabel } from '../../core/format';
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton, IonFooter, FamilyTabsComponent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -33,6 +35,17 @@ import { initials, roleLabel } from '../../core/format';
           <div class="r"><ion-icon name="shield-checkmark-outline" /><div><div class="k">Role</div><div class="v">{{ role() }}</div></div></div>
         </section>
 
+        @if (isFamily()) {
+          <div class="tq-section-title">Learning</div>
+          <section class="tq-card rows">
+            <div class="r"><ion-icon name="star-outline" /><div><div class="k">Points</div><div class="v">{{ rewards.points() }} · {{ rewards.streak() }} day streak</div></div></div>
+            @if (ai.enabled()) {
+              <div class="r"><ion-icon name="language-outline" /><div class="grow"><div class="k">Qivi AI language</div><div class="v">{{ ai.lang() === 'ta' ? 'தமிழ் (Tamil)' : 'English' }}</div></div>
+                <ion-button size="small" fill="outline" (click)="ai.setLang(ai.lang() === 'ta' ? 'en' : 'ta')">Change</ion-button></div>
+            }
+          </section>
+        }
+
         <div class="tq-section-title">About</div>
         <section class="tq-card about">
           <img src="brand/logo-techqivik.png" [alt]="company + ' logo'" />
@@ -45,6 +58,7 @@ import { initials, roleLabel } from '../../core/format';
         </ion-button>
       </div>
     </ion-content>
+    @if (isFamily()) { <ion-footer class="ion-no-border fx-foot"><app-family-tabs /></ion-footer> }
   `,
   styles: `
     .cover { height: 90px; background: var(--tq-gradient); }
@@ -57,6 +71,7 @@ import { initials, roleLabel } from '../../core/format';
     .rows { padding: 4px 16px; }
     .r { display: flex; gap: 14px; align-items: center; padding: 13px 0; }
     .r + .r { border-top: 1px solid var(--tq-border); }
+    .grow { flex: 1; }
     .r ion-icon { font-size: 20px; color: var(--tq-blue); background: #eef3ff; padding: 9px; border-radius: 11px; }
     .k { font-size: 12px; color: var(--tq-muted); font-weight: 600; }
     .v { font-size: 15px; font-weight: 550; margin-top: 2px; word-break: break-all; }
@@ -69,6 +84,12 @@ import { initials, roleLabel } from '../../core/format';
 })
 export class ProfilePage {
   protected auth = inject(AuthService);
+  protected ai = inject(AiService);
+  protected rewards = inject(RewardsService);
+  protected isFamily = computed(() => ['PARENT', 'STUDENT'].includes(this.auth.user()?.role || ''));
+  ionViewWillEnter() {
+    if (this.isFamily()) this.rewards.load();
+  }
   private ui = inject(UiService);
   protected appName = APP_NAME;
   protected company = COMPANY;

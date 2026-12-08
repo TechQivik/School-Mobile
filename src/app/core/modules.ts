@@ -82,7 +82,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('name', 'Name'), req('phone', 'Phone'), f('email', 'Email'), f('occupation', 'Occupation')] },
   { key: 'classes', title: 'Classes', icon: 'grid-outline', path: 'classes', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['section', 'board', 'capacity'],
-    fields: [req('name', 'Class'), f('section', 'Section'), f('board', 'Board', 'select', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE']), ref('academicYearId', 'Academic year', 'academic-years'), f('capacity', 'Capacity', 'number')] },
+    fields: [req('name', 'Class'), f('section', 'Section'), req('board', 'Board', 'select', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE']), ref('academicYearId', 'Academic year', 'academic-years', true), f('capacity', 'Capacity', 'number')] },
   { key: 'admissions', title: 'Admissions', icon: 'document-text-outline', path: 'admissions', moduleKey: 'ADMISSIONS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'applicantName', subtitleFields: ['appliedClass', 'phone'], badgeField: 'status',
     fields: [req('applicantName', 'Applicant'), f('dob', 'Date of birth', 'date'), f('appliedClass', 'Applied class'), f('guardianName', 'Guardian'), f('phone', 'Phone'), f('status', 'Status', 'select', ['APPLIED', 'SHORTLISTED', 'APPROVED', 'REJECTED'])] },

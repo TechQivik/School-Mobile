@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 
@@ -11,6 +11,12 @@ export class FamilyService {
   private auth = inject(AuthService);
   readonly children = signal<Child[]>([]);
   readonly loaded = signal(false);
+  /** The child currently shown on Home / used by the AI (parents with several children can switch). */
+  readonly selectedId = signal<string | null>(null);
+  readonly selected = computed(() => this.children().find((c) => c._id === this.selectedId()) || this.children()[0] || null);
+  select(id: string) {
+    this.selectedId.set(id);
+  }
   private pending?: Promise<Child[]>;
   private forUser?: string;
 

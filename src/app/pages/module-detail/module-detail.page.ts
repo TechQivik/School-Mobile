@@ -5,6 +5,7 @@ import {
 } from '@ionic/angular';
 import { FamilyService } from '../../core/family.service';
 import { ApiService } from '../../core/api.service';
+import { AiService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { findModule, formatValue, labelFor } from '../../core/modules';
@@ -64,6 +65,17 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
             </div>
           </section>
 
+          @if (canTranslate()) {
+            <section class="tq-card trn">
+              <div class="trh">
+                <span class="tri"><ion-icon name="language-outline" /></span>
+                <div class="grow"><b>Read in Tamil</b><small>Translated by Qivi AI</small></div>
+                <ion-button size="small" fill="clear" (click)="translate()" [disabled]="trBusy()">{{ tamil() ? (showTa() ? 'Hide' : 'Show') : trBusy() ? 'Translating…' : 'தமிழில் படிக்க' }}</ion-button>
+              </div>
+              @if (showTa() && tamil()) { <div class="trt">{{ tamil() }}</div> }
+            </section>
+          }
+
           @if (canDecideLeave() || canSignHomework()) {
             <div class="tq-section-title">Actions</div>
             <div class="actions">
@@ -94,10 +106,22 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
     .mono { font-family: ui-monospace, monospace; font-size: 13px; user-select: all; color: #334155; }
     .actions { display: grid; gap: 10px; }
     .ico.err { background: #fdecec; color: #dc2626; }
+    .trn { margin-top: 14px; padding: 12px 14px; }
+    .trh { display: flex; align-items: center; gap: 12px; }
+    .trh b { display: block; font-size: 14.5px; }
+    .trh small { font-size: 12px; color: var(--tq-muted); }
+    .tri { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-size: 19px; background: var(--fx-ai); }
+    .trt { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--tq-border); white-space: pre-line; font-size: 15px; line-height: 1.6; }
   `,
 })
 export class ModuleDetailPage {
   private api = inject(ApiService);
+  protected ai = inject(AiService);
+  protected tamil = signal('');
+  protected showTa = signal(false);
+  protected trBusy = signal(false);
+  /** Notices, homework, activities and events can be read in Tamil when the AI Assistant is on. */
+  protected canTranslate = computed(() => this.ai.enabled() && !!this.item() && ['notifications', 'homework', 'daily-activities', 'events'].includes(this.mod?.key || ''));
   private auth = inject(AuthService);
   private ui = inject(UiService);
   private nav = inject(NavController);
@@ -168,6 +192,22 @@ export class ModuleDetailPage {
       this.item.set(r.data.item);
     } catch (e: any) {
       this.error.set(e.message);
+    }
+  }
+
+  async translate() {
+    if (this.tamil()) return this.showTa.update((v) => !v);
+    const it = this.item();
+    const text = [it.title || it.name, it.body || it.description || it.notes].filter(Boolean).join('\n\n');
+    if (!text) return;
+    this.trBusy.set(true);
+    try {
+      this.tamil.set(await this.ai.translate(text, 'ta'));
+      this.showTa.set(true);
+    } catch (e) {
+      this.ui.error(e);
+    } finally {
+      this.trBusy.set(false);
     }
   }
 

@@ -1,11 +1,20 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, schoolAdminGuard, schoolGuard, superAdminGuard } from './core/guards';
+import { aiGuard, authGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, superAdminGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage) },
 
   // School users: admin, teacher, parent, student
+  // Parents & students: colourful home, Ask Qivi (AI) and Play & Learn
+  { path: 'home', canMatch: [familyMatch], canActivate: [schoolGuard], loadComponent: () => import('./pages/family/family-home.page').then((m) => m.FamilyHomePage) },
+  { path: 'ai', canActivate: [aiGuard], loadComponent: () => import('./pages/family/ai-chat.page').then((m) => m.AiChatPage) },
+  { path: 'learn', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/learn.page').then((m) => m.LearnPage) },
+  { path: 'learn/math', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/math.page').then((m) => m.MathPage) },
+  { path: 'learn/quiz', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/quiz.page').then((m) => m.QuizPage) },
+  { path: 'learn/words', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/words.page').then((m) => m.WordsPage) },
+  { path: 'learn/helper', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/helper.page').then((m) => m.HelperPage) },
+
   { path: 'home', canActivate: [schoolGuard], loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage) },
   { path: 'attendance', canActivate: [schoolGuard], loadComponent: () => import('./pages/attendance/attendance.page').then((m) => m.AttendancePage) },
   { path: 'm/:key', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-list/module-list.page').then((m) => m.ModuleListPage) },

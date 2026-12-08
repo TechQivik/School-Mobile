@@ -6,4 +6,8 @@ export {
   megaphoneOutline, peopleOutline, personCircleOutline, personOutline, pricetagsOutline, refreshOutline,
   ribbonOutline, schoolOutline, serverOutline, shieldCheckmarkOutline, sparklesOutline, speedometerOutline,
   timeOutline, trashOutline, videocamOutline, walletOutline, createOutline, chevronForwardOutline, keyOutline, closeOutline, cashOutline, layersOutline, playOutline, calendarOutline,
+  home, gameController, gameControllerOutline, sparkles, notifications, notificationsOutline, personCircle, book, bulb, bus,
+  calendarClear, colorPalette, megaphone, school, time, wallet, linkOutline, arrowForwardOutline, arrowBackOutline, send, language,
+  languageOutline, trophy, flame, star, checkmark, close, calculator, extensionPuzzle, backspaceOutline, shuffle, timer,
+  chatbubbles, copyOutline, starOutline, helpCircleOutline, chevronBackOutline, rocket, flash, heart,
 } from 'ionicons/icons';

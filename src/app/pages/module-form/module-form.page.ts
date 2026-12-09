@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -8,7 +8,7 @@ import {
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
-import { Field, REF_SOURCES, RefSource, findModule, singular } from '../../core/modules';
+import { Field, REF_SOURCES, RefSource, checkField, findModule, singular } from '../../core/modules';
 
 import { FamilyService } from '../../core/family.service';
 
@@ -54,7 +54,7 @@ import { FamilyService } from '../../core/family.service';
                   <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" disabled placeholder="Loading…" />
                 } @else if (refs()[f.ref!]!.length) {
                   <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
-                    [(ngModel)]="model[f.key]" [name]="f.key">
+                    [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key">
                     @for (o of refs()[f.ref!]; track o._id) { <ion-select-option [value]="o._id">{{ refLabel(f, o) }}</ion-select-option> }
                   </ion-select>
                 } @else {
@@ -70,14 +70,15 @@ import { FamilyService } from '../../core/family.service';
                       @for (c of f.sub; track c.key) {
                         @if (c.type === 'ref') {
                           <ion-select class="tq-input" fill="outline" [label]="c.label + (c.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
-                            [(ngModel)]="row[c.key]" [name]="f.key + ri + c.key">
+                            [(ngModel)]="row[c.key]" (ngModelChange)="clearErr(f.key + ri + c.key)" [name]="f.key + ri + c.key" [class.bad]="!!errors()[f.key + ri + c.key]">
                             @for (o of refs()[c.ref!] || []; track o._id) { <ion-select-option [value]="o._id">{{ refLabel(c, o) }}</ion-select-option> }
                           </ion-select>
                         } @else {
                           <ion-input class="tq-input" fill="outline" [label]="c.label + (c.required ? ' *' : '')" labelPlacement="stacked"
                             [type]="c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text'" [inputmode]="c.type === 'number' ? 'decimal' : 'text'"
-                            [(ngModel)]="row[c.key]" [name]="f.key + ri + c.key" />
+                            [(ngModel)]="row[c.key]" (ngModelChange)="clearErr(f.key + ri + c.key)" [name]="f.key + ri + c.key" [class.bad]="!!errors()[f.key + ri + c.key]" />
                         }
+                        @if (errors()[f.key + ri + c.key]) { <div class="ferr sub">{{ errors()[f.key + ri + c.key] }}</div> }
                       }
                     </div>
                   }
@@ -86,25 +87,38 @@ import { FamilyService } from '../../core/family.service';
               }
               @case ('select') {
                 <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet"
-                  [(ngModel)]="model[f.key]" [name]="f.key">
+                  [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key">
                   @for (o of f.options; track o) { <ion-select-option [value]="o">{{ o }}</ion-select-option> }
                 </ion-select>
               }
               @case ('textarea') {
                 <ion-textarea class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" [autoGrow]="true" rows="3"
-                  [(ngModel)]="model[f.key]" [name]="f.key" />
+                  [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" />
               }
               @case ('checkbox') {
-                <ion-list><ion-item lines="none"><ion-checkbox [(ngModel)]="model[f.key]" [name]="f.key">{{ f.label }}</ion-checkbox></ion-item></ion-list>
+                <ion-list><ion-item lines="none"><ion-checkbox [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key">{{ f.label }}</ion-checkbox></ion-item></ion-list>
               }
               @default {
                 <ion-input class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked"
                   [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'"
-                  [inputmode]="f.type === 'number' ? 'decimal' : 'text'" [(ngModel)]="model[f.key]" [name]="f.key" />
+                  [inputmode]="f.type === 'number' ? 'decimal' : 'text'" [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" />
               }
+            }
+            @if (errors()[f.key]) {
+              <div class="ferr" role="alert"><ion-icon name="alert-circle-outline" />{{ errors()[f.key] }}</div>
+            } @else if (f.key === 'rollNo' && rollInfo()) {
+              <div class="fhint roll">
+                <span>{{ rollInfo()!.text }}</span>
+                @if (rollInfo()!.next) { <button type="button" (click)="useRoll(rollInfo()!.next!)">Use {{ rollInfo()!.next }}</button> }
+              </div>
+            } @else if (f.hint) {
+              <div class="fhint">{{ f.hint }}</div>
             }
           }
           </div>
+          @if (formError()) {
+            <div class="formerr" role="alert"><ion-icon name="alert-circle-outline" /><span>{{ formError() }}</span></div>
+          }
           <ion-button expand="block" type="submit" [disabled]="busy()" class="submit tq-btn tq-btn-gradient">
             @if (busy()) { <ion-spinner name="crescent" /> } @else { Save }
           </ion-button>
@@ -128,6 +142,15 @@ import { FamilyService } from '../../core/family.service';
     .row { background: #fff; border: 1px solid var(--tq-border); border-radius: 12px; padding: 6px 10px 2px; margin-bottom: 10px; }
     .rh { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: var(--tq-muted); }
     .addrow { --border-radius: 10px; }
+    .ferr { display: flex; gap: 6px; align-items: flex-start; margin: -8px 2px 12px; font-size: 12.5px; font-weight: 600; color: #dc2626; line-height: 1.35; }
+    .ferr ion-icon { font-size: 15px; flex: 0 0 15px; margin-top: 1px; }
+    .ferr.sub { margin-top: -6px; }
+    .fhint { margin: -8px 2px 12px; font-size: 12px; color: var(--tq-muted); }
+    .fhint.roll { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: #f1f5ff; color: #334155; }
+    .fhint.roll button { border: 0; border-radius: 8px; padding: 6px 10px; background: var(--tq-blue); color: #fff; font: inherit; font-weight: 700; font-size: 12px; white-space: nowrap; }
+    .formerr { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 14px; font-weight: 600; line-height: 1.4; }
+    .formerr ion-icon { font-size: 20px; flex: 0 0 20px; }
+    ion-input.bad, ion-select.bad { --border-color: #dc2626; --highlight-color: #dc2626; }
   `,
 })
 export class ModuleFormPage {
@@ -192,11 +215,109 @@ export class ModuleFormPage {
         else this.model[f.key] = val(f, it[f.key]);
       }
       this.model = { ...this.model };
+      if (this.mod?.key === 'students') this.loadRolls();
     } catch (e) {
       this.ui.error(e);
     } finally {
       this.loadingItem.set(false);
     }
+  }
+
+  protected errors = signal<Record<string, string>>({});
+  protected formError = signal('');
+  /** Students: which roll numbers are already used in the chosen class, and the next free one. */
+  private classRolls = signal<{ id: string; rolls: { roll: string; name: string; id: string }[] } | null>(null);
+  protected rollInfo = computed(() => {
+    const c = this.classRolls();
+    if (!c || this.mod?.key !== 'students') return null;
+    const others = c.rolls.filter((r) => r.id !== this.editId);
+    const nums = others.map((r) => Number(r.roll)).filter((n) => Number.isInteger(n) && n > 0);
+    let next = 1;
+    const used = new Set(nums);
+    while (used.has(next)) next++;
+    const text = others.length ? `${others.length} student(s) in this class. Next free roll no: ${next}` : 'No students in this class yet.';
+    return { text, next: String(next) };
+  });
+
+  clearErr(key: string) {
+    if (this.errors()[key]) this.errors.update((e) => { const n = { ...e }; delete n[key]; return n; });
+    if (this.formError()) this.formError.set('');
+  }
+
+  /** A field changed: clear its message, and for students refresh the class's roll numbers. */
+  changed(f: Field) {
+    this.clearErr(f.key);
+    if (this.mod?.key === 'students' && f.key === 'classId') this.loadRolls();
+    if (this.mod?.key === 'students' && f.key === 'rollNo') this.checkRollNow();
+  }
+
+  useRoll(r: string) {
+    this.model['rollNo'] = r;
+    this.model = { ...this.model };
+    this.clearErr('rollNo');
+  }
+
+  private async loadRolls() {
+    const classId = this.model['classId'];
+    if (!classId) return this.classRolls.set(null);
+    try {
+      const r = await this.api.get('/school/students', { classId, limit: 100 });
+      const rolls = (r.data.items || []).filter((x: any) => x.rollNo && x.status !== 'ALUMNI').map((x: any) => ({ roll: String(x.rollNo).trim(), name: x.name, id: x._id }));
+      this.classRolls.set({ id: classId, rolls });
+      this.checkRollNow();
+    } catch {
+      this.classRolls.set(null);
+    }
+  }
+
+  /** Instant message when the typed roll number is already taken in this class. */
+  private checkRollNow() {
+    const roll = String(this.model['rollNo'] ?? '').trim().toLowerCase();
+    const c = this.classRolls();
+    if (!roll || !c || c.id !== this.model['classId']) return;
+    const taken = c.rolls.find((r) => r.id !== this.editId && r.roll.toLowerCase() === roll);
+    if (taken) this.errors.update((e) => ({ ...e, rollNo: `Roll no ${this.model['rollNo']} is already given to ${taken.name} in this class.` }));
+  }
+
+  /** Checks every field (required, formats, dates in order, roll number free …). Returns true when all fine. */
+  private validate(): boolean {
+    const errs: Record<string, string> = {};
+    for (const f of this.fields) {
+      if (f.type === 'lines') {
+        (this.model[f.key] || []).forEach((row: any, i: number) => {
+          for (const c of f.sub || []) {
+            const m = checkField(c, row[c.key], row, f.sub);
+            if (m) errs[f.key + i + c.key] = m;
+          }
+        });
+        continue;
+      }
+      if (f.type === 'checkbox') continue;
+      const m = checkField(f, this.model[f.key], this.model, this.fields);
+      if (m) errs[f.key] = m;
+    }
+    if (this.mod?.key === 'exams') {
+      const ids = (this.model['schedule'] || []).map((r: any) => r.subjectId).filter(Boolean);
+      if (new Set(ids).size !== ids.length) errs['schedule0subjectId'] = 'The same subject is added twice.';
+    }
+    if (this.mod?.key === 'students' && !errs['rollNo']) {
+      this.checkRollNow();
+      if (this.errors()['rollNo']) errs['rollNo'] = this.errors()['rollNo'];
+    }
+    this.errors.set(errs);
+    const n = Object.keys(errs).length;
+    this.formError.set(n ? (n === 1 ? 'Please fix the field marked in red.' : `Please fix the ${n} fields marked in red.`) : '');
+    return !n;
+  }
+
+  /** Puts a server message (duplicate roll number, staff ID …) under the right field too. */
+  private showServerError(e: any) {
+    const msg = e?.message || 'Could not save.';
+    this.formError.set(msg);
+    const map: [RegExp, string][] = [[/roll number/i, 'rollNo'], [/admission number/i, 'admissionNo'], [/staff id/i, 'staffId'], [/driver phone/i, 'driverPhone'], [/phone/i, 'phone'],
+      [/email/i, 'email'], [/period/i, 'period'], [/end time/i, 'endTime'], [/to date/i, 'toDate'], [/end date/i, 'endDate'], [/discount/i, 'discount'], [/date of birth/i, 'dob'], [/class .* already exists/i, 'name'], [/subject .* already exists/i, 'name']];
+    const hit = map.find(([re, k]) => re.test(msg) && this.fields.some((f) => f.key === k));
+    if (hit) this.errors.update((x) => ({ ...x, [hit[1]]: msg }));
   }
 
   addRow(f: Field) {
@@ -209,14 +330,7 @@ export class ModuleFormPage {
   async save() {
     if (!this.mod) return;
     if (this.parentLeave && !this.childId) return this.ui.toast('Please choose your child', 'danger');
-    const missing = this.fields.find((f) => f.required && (this.model[f.key] === undefined || this.model[f.key] === ''));
-    if (missing) return this.ui.toast(`${missing.label} is required`, 'danger');
-    for (const f of this.fields.filter((x) => x.type === 'lines')) {
-      for (const [i, row] of (this.model[f.key] || []).entries()) {
-        const miss = (f.sub || []).find((c) => c.required && (row[c.key] === undefined || row[c.key] === ''));
-        if (miss) return this.ui.toast(`${f.label} row ${i + 1}: ${miss.label} is required`, 'danger');
-      }
-    }
+    if (!this.validate()) return;
 
     const body: Record<string, any> = {};
     if (this.parentLeave) Object.assign(body, { applicantType: 'STUDENT', applicantId: this.childId });
@@ -242,7 +356,7 @@ export class ModuleFormPage {
       await this.ui.toast('Saved', 'success');
       this.nav.back();
     } catch (e) {
-      this.ui.error(e);
+      this.showServerError(e);
     } finally {
       this.busy.set(false);
     }

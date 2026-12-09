@@ -1,11 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { IonContent, IonHeader, IonIcon } from '@ionic/angular';
 import { AiService, QuizQuestion, RewardsService } from '../../../core/ai.service';
 import { FamilyService } from '../../../core/family.service';
 import { GameBarComponent } from './game-bar.component';
 
 const SUBJECTS = ['Maths', 'Science', 'English', 'Social Science', 'General Knowledge', 'Computer', 'Tamil'];
+
+/** Every AI question game uses the same AI quiz service with a different subject / style. */
+export const QUIZ_MODES: Record<string, { title: string; sub: string; emoji: string; intro: string; subject?: string; topic?: string; grad: string; daily?: boolean }> = {
+  quiz: { title: 'AI Quiz', sub: 'Made for your class by Qivi', emoji: '🧠', intro: '', grad: 'linear-gradient(135deg,#7c3aed,#1447e6)' },
+  riddles: { title: 'Riddle Time', sub: 'Think smart!', emoji: '🧩', intro: 'Fun riddles and brain teasers. Read carefully – the answer is often hiding in plain sight!',
+    subject: 'Riddles and brain teasers', topic: 'fun logic riddles for children, each with one clear answer', grad: 'linear-gradient(135deg,#0ea5e9,#6366f1)' },
+  vocab: { title: 'Word Power', sub: 'Grow your English', emoji: '📚', intro: 'Meanings, synonyms and opposites. Learn new English words every day.',
+    subject: 'English vocabulary', topic: 'word meanings, synonyms and antonyms', grad: 'linear-gradient(135deg,#10b981,#0ea5e9)' },
+  gk: { title: 'GK Challenge', sub: 'India & the world', emoji: '🌏', intro: 'Geography, history, famous people, sports and more.',
+    subject: 'General knowledge', topic: 'India and the world: geography, history, famous people, sports and inventions', grad: 'linear-gradient(135deg,#f59e0b,#ef4444)' },
+  science: { title: 'Science Lab', sub: 'How things work', emoji: '🔬', intro: 'Plants, animals, our body, space and everyday science.',
+    subject: 'Science', topic: 'everyday science, plants, animals, the human body and space', grad: 'linear-gradient(135deg,#22c55e,#14b8a6)' },
+  daily: { title: 'Daily Challenge', sub: 'Double points once a day', emoji: '🏆', intro: '5 mixed questions – maths, science, English, GK and logic. Finish it once a day for DOUBLE points!',
+    subject: 'Mixed subjects', topic: 'one question each from maths, science, English, general knowledge and logic', grad: 'linear-gradient(135deg,#ec4899,#f97316)', daily: true },
+};
 
 /** AI Quiz: pick a subject, answer 5 fresh questions made for the child's class, earn points. */
 @Component({
@@ -14,13 +30,23 @@ const SUBJECTS = ['Maths', 'Science', 'English', 'Social Science', 'General Know
   imports: [FormsModule, IonHeader, IonContent, IonIcon, GameBarComponent],
   template: `
     <ion-header class="ion-no-border">
-      <app-game-bar title="AI Quiz" [sub]="stage() === 'play' ? 'Question ' + (i() + 1) + ' of ' + qs().length : 'Made for your class by Qivi'"
-        grad="linear-gradient(135deg,#7c3aed,#1447e6)" [score]="stage() === 'play' ? correct() * 10 : null" />
+      <app-game-bar [title]="m.title" [sub]="stage() === 'play' ? 'Question ' + (i() + 1) + ' of ' + qs().length : m.sub"
+        [grad]="m.grad" [score]="stage() === 'play' ? correct() * 10 * mult() : null" />
     </ion-header>
     <ion-content>
       <div class="gm-body">
         @switch (stage()) {
           @case ('setup') {
+            @if (mode !== 'quiz') {
+              <div class="intro fx-card fx-pop">
+                <div class="emo">{{ m.emoji }}</div>
+                <b>{{ m.title }}</b>
+                <p>{{ m.intro }}</p>
+                @if (m.daily) { <span class="dl" [class.done]="doneToday()">{{ doneToday() ? 'Done today ✓ – play again for practice' : '2× points today!' }}</span> }
+              </div>
+              <button class="gm-cta" [style.background]="m.grad" (click)="start()"><ion-icon name="rocket" /> Start</button>
+              @if (err()) { <div class="gm-err">{{ err() }}</div> }
+            } @else {
             <div class="gm-h">Choose a subject</div>
             <div class="subs">
               @for (s of subjects; track s) {
@@ -31,9 +57,10 @@ const SUBJECTS = ['Maths', 'Science', 'English', 'Social Science', 'General Know
             <input class="gm-input" [(ngModel)]="topic" placeholder="e.g. Fractions, Plants, Tenses" maxlength="80" />
             <button class="gm-cta" (click)="start()"><ion-icon name="rocket" /> Start quiz</button>
             @if (err()) { <div class="gm-err">{{ err() }}</div> }
+            }
           }
           @case ('loading') {
-            <div class="gm-loading"><div class="orb"><ion-icon name="sparkles" /></div>Qivi is writing your {{ subject() }} questions…</div>
+            <div class="gm-loading"><div class="orb" [style.background]="m.grad"><ion-icon name="sparkles" /></div>Qivi is writing your {{ mode === 'quiz' ? subject() : m.title }} questions…</div>
           }
           @case ('play') {
             @let q = qs()[i()];
@@ -64,10 +91,10 @@ const SUBJECTS = ['Maths', 'Science', 'English', 'Social Science', 'General Know
               <div class="medal">{{ medal() }}</div>
               <h2>{{ correct() }} / {{ qs().length }} correct</h2>
               <p>{{ cheer() }}</p>
-              <div class="pts"><ion-icon name="star" /> +{{ correct() * 10 }} points</div>
+              <div class="pts"><ion-icon name="star" /> +{{ earned() }} points{{ bonus() ? ' (2× daily bonus)' : '' }}</div>
             </div>
-            <button class="gm-cta" (click)="start()"><ion-icon name="refresh-outline" /> New {{ subject() }} quiz</button>
-            <button class="gm-cta alt" (click)="stage.set('setup')">Change subject</button>
+            <button class="gm-cta" [style.background]="m.grad" (click)="start()"><ion-icon name="refresh-outline" /> Play again</button>
+            @if (mode === 'quiz') { <button class="gm-cta alt" (click)="stage.set('setup')">Change subject</button> }
           }
         }
       </div>
@@ -76,6 +103,12 @@ const SUBJECTS = ['Maths', 'Science', 'English', 'Social Science', 'General Know
   styles: `
     .gm-h small { font-weight: 500; color: var(--tq-muted); }
     .subs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .intro { padding: 22px; text-align: center; }
+    .intro .emo { font-size: 50px; }
+    .intro b { font-size: 20px; }
+    .intro p { margin: 6px 0 0; color: var(--tq-muted); font-size: 14px; line-height: 1.5; }
+    .dl { display: inline-block; margin-top: 12px; padding: 6px 12px; border-radius: 999px; background: #fff7e6; color: #b45309; font-weight: 750; font-size: 13px; }
+    .dl.done { background: #ecfdf3; color: #15803d; }
     .qcard { padding: 18px; }
     .qn { display: inline-block; font-size: 12px; font-weight: 800; color: #7c3aed; background: #f3efff; padding: 4px 9px; border-radius: 8px; }
     .qt { margin-top: 10px; font-size: 18px; font-weight: 700; line-height: 1.4; letter-spacing: -0.2px; }
@@ -104,6 +137,13 @@ export class QuizPage {
   private rewards = inject(RewardsService);
   private family = inject(FamilyService);
   protected subjects = SUBJECTS;
+  protected mode = inject(ActivatedRoute).snapshot.queryParamMap.get('mode') || 'quiz';
+  protected m = QUIZ_MODES[this.mode] || QUIZ_MODES['quiz'];
+  protected doneToday = signal(false);
+  protected earned = signal(0);
+  protected bonus = signal(false);
+  /** Daily Challenge gives double points the first time each day. */
+  protected mult = computed(() => (this.m.daily && !this.doneToday() ? 2 : 1));
   protected subject = signal('Maths');
   protected topic = '';
   protected stage = signal<'setup' | 'loading' | 'play' | 'done'>('setup');
@@ -124,13 +164,16 @@ export class QuizPage {
 
   ionViewWillEnter() {
     this.family.load();
+    if (this.m.daily) this.rewards.playedToday(this.mode).then((v) => this.doneToday.set(v));
   }
 
   async start() {
     this.err.set('');
     this.stage.set('loading');
     try {
-      const r = await this.ai.quiz(this.subject(), this.topic.trim(), 5, this.family.selected()?._id);
+      const r = this.mode === 'quiz'
+        ? await this.ai.quiz(this.subject(), this.topic.trim(), 5, this.family.selected()?._id)
+        : await this.ai.quiz(this.m.subject!, this.m.topic!, 5, this.family.selected()?._id);
       this.qs.set(r.questions);
       this.i.set(0);
       this.correct.set(0);
@@ -164,6 +207,10 @@ export class QuizPage {
       return;
     }
     this.stage.set('done');
-    await this.rewards.award('quiz', this.correct() * 10);
+    const pts = this.correct() * 10 * this.mult();
+    this.earned.set(pts);
+    this.bonus.set(this.mult() > 1);
+    await this.rewards.award(this.mode, pts);
+    if (this.m.daily) this.doneToday.set(true);
   }
 }

@@ -88,6 +88,13 @@ export class RewardsService {
     this.streak.set(d.lastDay === today || d.lastDay === yesterday ? d.streak || 0 : 0);
   }
 
+  /** True if this game was already finished today (used for the once-a-day bonus). */
+  async playedToday(game: string): Promise<boolean> {
+    const v = (await Preferences.get({ key: this.key() })).value;
+    const d = v ? JSON.parse(v) : {};
+    return d.daily?.[game] === new Date().toDateString();
+  }
+
   /** Adds points for a finished game and keeps the daily streak going. */
   async award(game: string, score: number) {
     const v = (await Preferences.get({ key: this.key() })).value;
@@ -97,6 +104,7 @@ export class RewardsService {
     d.lastDay = today;
     d.points = (d.points || 0) + score;
     d.best = { ...(d.best || {}), [game]: Math.max(d.best?.[game] || 0, score) };
+    d.daily = { ...(d.daily || {}), [game]: today };
     await Preferences.set({ key: this.key(), value: JSON.stringify(d) });
     this.points.set(d.points);
     this.streak.set(d.streak);

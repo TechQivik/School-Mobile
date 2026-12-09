@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { IonButton, IonContent, IonIcon, IonInput, IonInputPasswordToggle, IonSpinner } from '@ionic/angular';
+import { IonButton, IonContent, IonIcon, IonInput, IonInputPasswordToggle, IonSpinner, NavController } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
 
@@ -92,6 +92,7 @@ import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
 })
 export class LoginPage {
   private auth = inject(AuthService);
+  private nav = inject(NavController);
   private router = inject(Router);
   protected appName = APP_NAME;
   protected company = COMPANY;
@@ -117,7 +118,8 @@ export class LoginPage {
     try {
       await this.auth.login(email, this.password);
       this.password = '';
-      await this.router.navigateByUrl(this.auth.homeUrl(), { replaceUrl: true });
+      // Fresh screen stack for the new user (no screens from the previous login are reused).
+      await this.nav.navigateRoot(this.auth.homeUrl(), { animated: false });
     } catch (e: any) {
       this.error.set(e?.message || 'Sign in failed. Please try again.');
     } finally {

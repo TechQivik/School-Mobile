@@ -13,6 +13,10 @@ export const routes: Routes = [
   { path: 'learn/math', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/math.page').then((m) => m.MathPage) },
   { path: 'learn/quiz', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/quiz.page').then((m) => m.QuizPage) },
   { path: 'learn/words', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/words.page').then((m) => m.WordsPage) },
+  { path: 'learn/hangman', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/hangman.page').then((m) => m.HangmanPage) },
+  { path: 'learn/memory', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/memory.page').then((m) => m.MemoryPage) },
+  { path: 'learn/tables', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/tables.page').then((m) => m.TablesPage) },
+  { path: 'learn/patterns', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/patterns.page').then((m) => m.PatternsPage) },
   { path: 'learn/helper', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/helper.page').then((m) => m.HelperPage) },
 
   { path: 'home', canActivate: [schoolGuard], loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage) },

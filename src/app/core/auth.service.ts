@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { NavController } from '@ionic/angular';
 import { Preferences } from '@capacitor/preferences';
 import { ApiError, ApiService } from './api.service';
 
@@ -17,6 +18,7 @@ export interface User {
 export class AuthService {
   private api = inject(ApiService);
   private router = inject(Router);
+  private nav = inject(NavController);
 
   readonly user = signal<User | null>(null);
   /** Modules unlocked by the school's subscription plan. */
@@ -124,7 +126,9 @@ export class AuthService {
     this.modules.set(new Set());
     this.permissions.set(null);
     this.restored = Promise.resolve(null);
-    if (redirect) this.router.navigateByUrl('/login', { replaceUrl: true });
+    // navigateRoot throws away every open screen, so the next person who signs in on this phone
+    // never sees a page left over from the previous login (e.g. a parent's Home for a School Admin).
+    if (redirect) await this.nav.navigateRoot('/login', { animated: false });
   }
 
   /** Called by the API layer when the school is switched off while the app is open. */

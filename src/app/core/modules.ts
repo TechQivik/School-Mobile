@@ -15,7 +15,13 @@ export interface Field {
   ref?: RefSource;
   /** For 'lines' fields: the columns of each repeating row (e.g. fee components). */
   sub?: Field[];
+  /** Extra checks (same as the server) – see checkField(). */
+  rules?: Rule[];
+  /** Small help text under the field. */
+  hint?: string;
 }
+/** phone · email · roll · code · past · url · time · min0 · pos · day17 · period · after:<key> · notBefore:<key> · lte:<key> */
+export type Rule = string;
 export type PermAction = 'view' | 'create' | 'edit' | 'delete';
 /** Extra buttons on a record (approve leave, record payment …), handled by the details screen. */
 export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay';
@@ -49,6 +55,40 @@ const f = (key: string, label: string, type: FieldType = 'text', options?: strin
 const req = (key: string, label: string, type: FieldType = 'text', options?: string[]) => f(key, label, type, options, true);
 const ref = (key: string, label: string, source: RefSource, required = false): Field => ({ key, label, type: 'ref', ref: source, required });
 const lines = (key: string, label: string, sub: Field[]): Field => ({ key, label, type: 'lines', sub });
+/** Adds checks (and an optional hint) to a field. */
+const R = (fl: Field, rules: Rule[], hint?: string): Field => ({ ...fl, rules, hint });
+
+const PHONE = /^(\+?91[\s-]?)?[6-9]\d{9}$/;
+/**
+ * Checks one value. Returns a friendly message, or '' when it is fine.
+ * The server checks the same rules (and duplicates), so this is just for instant feedback.
+ */
+export function checkField(f: Field, value: any, all: Record<string, any>, fields: Field[] = []): string {
+  const empty = value === undefined || value === null || String(value).trim() === '';
+  if (empty) return f.required ? `${f.label.replace(/ \*$/, '')} is required.` : '';
+  const v = String(value).trim();
+  const label = (k: string) => fields.find((x) => x.key === k)?.label || k;
+  for (const r of f.rules || []) {
+    const [name, arg] = r.split(':');
+    if (name === 'phone' && !PHONE.test(v.replace(/[\s-]/g, ''))) return 'Enter a 10-digit mobile number, e.g. 9876543210.';
+    if (name === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Enter a valid email, e.g. name@school.com.';
+    if (name === 'roll' && !/^[A-Za-z0-9-]{1,10}$/.test(v)) return 'Use only letters and numbers (max 10), e.g. 12.';
+    if (name === 'code' && !/^[A-Za-z0-9/_-]{1,20}$/.test(v)) return 'Use only letters, numbers, - / _ (max 20).';
+    if (name === 'past' && new Date(v) > new Date()) return 'This date cannot be in the future.';
+    if (name === 'url' && !/^https?:\/\/\S+$/i.test(v)) return 'Link must start with https://';
+    if (name === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return 'Use 24-hour time like 09:30.';
+    if (name === 'min0' && !(Number(v) >= 0)) return 'Must be 0 or more.';
+    if (name === 'pos' && !(Number(v) > 0)) return 'Must be more than 0.';
+    if (name === 'day17' && !(Number.isInteger(Number(v)) && +v >= 1 && +v <= 7)) return 'Day must be 1 (Monday) to 7 (Sunday).';
+    if (name === 'period' && !(Number.isInteger(Number(v)) && +v >= 1 && +v <= 15)) return 'Period must be 1 to 15.';
+    const other = arg ? all[arg] : undefined;
+    const hasOther = other !== undefined && other !== null && String(other).trim() !== '';
+    if (name === 'after' && hasOther && !(String(v) > String(other))) return `Must be after ${label(arg).toLowerCase()}.`;
+    if (name === 'notBefore' && hasOther && String(v) < String(other)) return `Cannot be before ${label(arg).toLowerCase()}.`;
+    if (name === 'lte' && hasOther && Number(v) > Number(other)) return `Cannot be more than ${label(arg).toLowerCase()}.`;
+  }
+  return '';
+}
 
 /** Where each pick-list gets its options, and how an option is shown. */
 export const REF_SOURCES: Record<RefSource, { path: string; label: (x: any) => string; empty: string }> = {
@@ -75,64 +115,64 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [ref('classId', 'Class', 'classes', true), req('title', 'Title'), f('date', 'Date', 'date'), f('notes', 'Notes', 'textarea')] },
   { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ALL, writeRoles: ['SCHOOL_ADMIN', 'TEACHER', 'PARENT'], editRoles: STAFF, actions: ['decide-leave'],
     titleField: 'reason', subtitleFields: ['fromDate', 'toDate', 'applicantType'], badgeField: 'status',
-    fields: [req('applicantType', 'Applicant', 'select', ['STUDENT', 'STAFF']), req('applicantId', 'Student / staff ID'), req('fromDate', 'From', 'date'), req('toDate', 'To', 'date'), req('reason', 'Reason', 'textarea')] },
+    fields: [req('applicantType', 'Applicant', 'select', ['STUDENT', 'STAFF']), req('applicantId', 'Student / staff ID'), req('fromDate', 'From date', 'date'), R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), req('reason', 'Reason', 'textarea')] },
   { key: 'timetable', title: 'Timetable', icon: 'time-outline', path: 'timetable', moduleKey: 'TIMETABLE', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'startTime', subtitleFields: ['day', 'period', 'endTime'],
-    fields: [ref('classId', 'Class', 'classes', true), req('day', 'Day (1 = Monday … 7)', 'number'), req('period', 'Period', 'number'), f('startTime', 'Start (09:00)'), f('endTime', 'End (09:45)'), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teachers')] },
+    fields: [ref('classId', 'Class', 'classes', true), R(req('day', 'Day (1 = Monday … 7)', 'number'), ['day17']), R(req('period', 'Period', 'number'), ['period'], 'Each class can have only one subject per period.'), R(f('startTime', 'Start (09:00)'), ['time']), R(f('endTime', 'End (09:45)'), ['time', 'after:startTime']), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teachers')] },
   { key: 'exams', title: 'Examinations', icon: 'school-outline', path: 'exams', moduleKey: 'EXAMS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['term', 'startDate'], badgeField: 'published',
-    fields: [req('name', 'Exam name'), ref('classId', 'Class', 'classes', true), f('term', 'Term'), f('startDate', 'Start', 'date'), f('endDate', 'End', 'date'),
-      lines('schedule', 'Subjects & marks', [ref('subjectId', 'Subject', 'subjects'), f('date', 'Date', 'date'), f('maxMarks', 'Max marks', 'number'), f('passMarks', 'Pass marks', 'number')])],
+    fields: [req('name', 'Exam name'), ref('classId', 'Class', 'classes', true), f('term', 'Term'), f('startDate', 'Start', 'date'), R(f('endDate', 'End', 'date'), ['notBefore:startDate']),
+      lines('schedule', 'Subjects & marks', [ref('subjectId', 'Subject', 'subjects'), f('date', 'Date', 'date'), R(f('maxMarks', 'Max marks', 'number'), ['pos']), R(f('passMarks', 'Pass marks', 'number'), ['min0', 'lte:maxMarks'])])],
     actions: ['publish'] },
   { key: 'fee-invoices', title: 'Fees', icon: 'wallet-outline', path: 'fee-invoices', moduleKey: 'FEES', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['amount', 'dueDate'], badgeField: 'status',
-    fields: [ref('studentId', 'Student', 'students', true), req('title', 'Title'), req('amount', 'Amount (₹)', 'number'), f('discount', 'Discount (₹)', 'number'), f('dueDate', 'Due date', 'date')],
+    fields: [ref('studentId', 'Student', 'students', true), req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), R(f('discount', 'Discount (₹)', 'number'), ['min0', 'lte:amount']), f('dueDate', 'Due date', 'date')],
     actions: ['pay'] },
   { key: 'events', title: 'Events', icon: 'sparkles-outline', path: 'events', moduleKey: 'EVENTS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['date', 'description'],
     fields: [req('name', 'Event'), f('date', 'Date', 'date'), f('description', 'Description', 'textarea')] },
   { key: 'meetings', title: 'Meetings', icon: 'videocam-outline', path: 'meetings', moduleKey: 'MEETINGS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['scheduledAt', 'link'],
-    fields: [req('title', 'Title'), f('scheduledAt', 'When', 'date'), f('link', 'Meeting link')] },
+    fields: [req('title', 'Title'), f('scheduledAt', 'When', 'date'), R(f('link', 'Meeting link'), ['url'])] },
   { key: 'transport', title: 'Transport', icon: 'bus-outline', path: 'transport-routes', moduleKey: 'TRANSPORT', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['vehicleNo', 'driverName', 'driverPhone'],
-    fields: [req('name', 'Route'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver'), f('driverPhone', 'Driver phone'), f('monthlyFee', 'Monthly fee (₹)', 'number')] },
+    fields: [req('name', 'Route'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver'), R(f('driverPhone', 'Driver phone'), ['phone']), R(f('monthlyFee', 'Monthly fee (₹)', 'number'), ['min0'])] },
   { key: 'portfolio', title: 'Portfolio', icon: 'ribbon-outline', path: 'portfolio', moduleKey: 'PORTFOLIO', readRoles: ALL, writeRoles: STAFF,
     titleField: 'title', subtitleFields: ['category', 'date'],
     fields: [ref('studentId', 'Student', 'students', true), f('category', 'Category'), req('title', 'Title'), f('description', 'Description', 'textarea'), f('date', 'Date', 'date')] },
   { key: 'students', title: 'Students', icon: 'people-outline', path: 'students', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['admissionNo', 'rollNo'], badgeField: 'status',
-    fields: [req('admissionNo', 'Admission no'), req('name', 'Name'), f('dob', 'Date of birth', 'date'), f('gender', 'Gender', 'select', ['MALE', 'FEMALE', 'OTHER']), ref('classId', 'Class', 'classes', true), f('rollNo', 'Roll no'), f('bloodGroup', 'Blood group'), f('status', 'Status', 'select', ['ACTIVE', 'TC_ISSUED', 'ALUMNI']), f('address', 'Address', 'textarea')] },
+    fields: [R(req('admissionNo', 'Admission no'), ['code'], 'Must be different for every student.'), req('name', 'Name'), R(f('dob', 'Date of birth', 'date'), ['past']), f('gender', 'Gender', 'select', ['MALE', 'FEMALE', 'OTHER']), ref('classId', 'Class', 'classes', true), R(f('rollNo', 'Roll no'), ['roll'], 'Must be different for every student in the class.'), f('bloodGroup', 'Blood group'), f('status', 'Status', 'select', ['ACTIVE', 'TC_ISSUED', 'ALUMNI']), f('address', 'Address', 'textarea')] },
   { key: 'teachers', title: 'Teachers', icon: 'person-outline', path: 'teachers', moduleKey: 'TEACHERS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['staffId', 'phone'],
-    fields: [req('staffId', 'Staff ID'), req('name', 'Name'), f('phone', 'Phone'), f('email', 'Email'), f('qualification', 'Qualification'), f('joiningDate', 'Joining date', 'date'), f('basicSalary', 'Basic salary', 'number')] },
+    fields: [R(req('staffId', 'Staff ID'), ['code'], 'Must be different for every teacher.'), req('name', 'Name'), R(f('phone', 'Phone'), ['phone']), R(f('email', 'Email'), ['email']), f('qualification', 'Qualification'), f('joiningDate', 'Joining date', 'date'), R(f('basicSalary', 'Basic salary', 'number'), ['min0'])] },
   { key: 'parents', title: 'Parents', icon: 'home-outline', path: 'parents', moduleKey: 'PARENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['phone', 'email'],
-    fields: [req('name', 'Name'), req('phone', 'Phone'), f('email', 'Email'), f('occupation', 'Occupation')] },
+    fields: [req('name', 'Name'), R(req('phone', 'Phone'), ['phone']), R(f('email', 'Email'), ['email']), f('occupation', 'Occupation')] },
   { key: 'classes', title: 'Classes', icon: 'grid-outline', path: 'classes', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['section', 'board', 'capacity'],
-    fields: [req('name', 'Class'), f('section', 'Section'), req('board', 'Board', 'select', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE']), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classTeacherId', 'Class teacher', 'teachers'), f('capacity', 'Capacity', 'number')] },
+    fields: [req('name', 'Class'), f('section', 'Section'), req('board', 'Board', 'select', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE']), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classTeacherId', 'Class teacher', 'teachers'), R(f('capacity', 'Capacity', 'number'), ['pos'])] },
   { key: 'subjects', title: 'Subjects', icon: 'library-outline', path: 'subjects', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['code', 'maxMarks'],
-    fields: [req('name', 'Subject'), f('code', 'Code'), ref('classId', 'Class', 'classes'), ref('teacherId', 'Teacher', 'teachers'), f('maxMarks', 'Max marks', 'number')] },
+    fields: [req('name', 'Subject'), f('code', 'Code'), ref('classId', 'Class', 'classes'), ref('teacherId', 'Teacher', 'teachers'), R(f('maxMarks', 'Max marks', 'number'), ['pos'])] },
   { key: 'admissions', title: 'Admissions', icon: 'document-text-outline', path: 'admissions', moduleKey: 'ADMISSIONS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'applicantName', subtitleFields: ['appliedClass', 'phone'], badgeField: 'status',
-    fields: [req('applicantName', 'Applicant'), f('dob', 'Date of birth', 'date'), f('appliedClass', 'Applied class'), f('guardianName', 'Guardian'), f('phone', 'Phone'), f('status', 'Status', 'select', ['APPLIED', 'SHORTLISTED', 'APPROVED', 'REJECTED'])],
+    fields: [req('applicantName', 'Applicant'), R(f('dob', 'Date of birth', 'date'), ['past']), f('appliedClass', 'Applied class'), f('guardianName', 'Guardian'), R(f('phone', 'Phone'), ['phone']), f('status', 'Status', 'select', ['APPLIED', 'SHORTLISTED', 'APPROVED', 'REJECTED'])],
     actions: ['enroll'] },
   { key: 'inventory', title: 'Inventory', icon: 'cube-outline', path: 'inventory', moduleKey: 'INVENTORY', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['category', 'quantity'],
-    fields: [req('name', 'Item'), f('category', 'Category'), f('quantity', 'Quantity', 'number'), f('minStock', 'Minimum stock', 'number'), f('unit', 'Unit')] },
+    fields: [req('name', 'Item'), f('category', 'Category'), R(f('quantity', 'Quantity', 'number'), ['min0']), R(f('minStock', 'Minimum stock', 'number'), ['min0']), f('unit', 'Unit')] },
   { key: 'academic-years', title: 'Academic years', icon: 'calendar-outline', path: 'academic-years', moduleKey: 'ACADEMIC_YEAR', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['startDate', 'endDate'], badgeField: 'isCurrent',
-    fields: [req('name', 'Name (e.g. 2026-27)'), req('startDate', 'Start date', 'date'), req('endDate', 'End date', 'date'), f('isCurrent', 'This is the current year', 'checkbox')] },
+    fields: [req('name', 'Name (e.g. 2026-27)'), req('startDate', 'Start date', 'date'), R(req('endDate', 'End date', 'date'), ['after:startDate']), f('isCurrent', 'This is the current year', 'checkbox')] },
   { key: 'fee-structures', title: 'Fee structures', icon: 'layers-outline', path: 'fee-structures', moduleKey: 'FEES', readRoles: ADMIN, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: [],
     fields: [req('name', 'Name (e.g. Class 5 – 2026-27)'), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classId', 'Class (blank = all classes)', 'classes'),
-      lines('components', 'Fee components', [req('title', 'Title'), req('amount', 'Amount (₹)', 'number'), f('dueDate', 'Due date', 'date')])],
+      lines('components', 'Fee components', [req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), f('dueDate', 'Due date', 'date')])],
     actions: ['generate'] },
   { key: 'payroll', title: 'Payroll', icon: 'cash-outline', path: 'payroll', moduleKey: 'PAYROLL', readRoles: ADMIN, writeRoles: ADMIN,
     titleField: 'month', subtitleFields: ['net', 'basic', 'lopDays'], badgeField: 'status', fields: [], noCreate: true,
-    editFields: [f('allowances', 'Allowances (₹)', 'number'), f('deductions', 'Deductions (₹)', 'number'), f('status', 'Status', 'select', ['DRAFT', 'PAID'])],
+    editFields: [R(f('allowances', 'Allowances (₹)', 'number'), ['min0']), R(f('deductions', 'Deductions (₹)', 'number'), ['min0']), f('status', 'Status', 'select', ['DRAFT', 'PAID'])],
     runAction: { label: 'Run payroll', path: 'payroll/run', bodyKey: 'month', prompt: 'Run payroll for which month?', placeholder: 'YYYY-MM, e.g. 2026-12', pattern: /^\d{4}-(0[1-9]|1[0-2])$/,
       hint: 'Creates draft salaries for all teachers, minus unpaid (absent) days.' } },
   { key: 'certificates', title: 'Certificates', icon: 'medal-outline', path: 'certificates', moduleKey: 'CERTIFICATES', readRoles: STAFF, writeRoles: ADMIN,

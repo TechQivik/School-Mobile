@@ -2,10 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   IonMenuButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent,
-  IonRefresher, IonRefresherContent, IonSearchbar, IonSkeletonText, IonTitle, IonToolbar, IonFooter,
+  IonRefresher, IonRefresherContent, IonSearchbar, IonSkeletonText, IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
-import { FamilyTabsComponent } from '../family/family-tabs.component';
 import { UiService } from '../../core/ui.service';
 import { AuthService } from '../../core/auth.service';
 import { can, findModule, formatValue, subtitle } from '../../core/modules';
@@ -15,7 +14,7 @@ import { chipClass, initials, tint } from '../../core/format';
   selector: 'app-module-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSearchbar, IonFab, IonFabButton, IonIcon,
-    IonRefresher, IonRefresherContent, IonInfiniteScroll, IonInfiniteScrollContent, IonSkeletonText, IonFooter, FamilyTabsComponent],
+    IonRefresher, IonRefresherContent, IonInfiniteScroll, IonInfiniteScrollContent, IonSkeletonText],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -76,7 +75,6 @@ import { chipClass, initials, tint } from '../../core/format';
         </ion-fab>
       }
     </ion-content>
-    @if (familyTabs()) { <ion-footer class="ion-no-border fx-foot"><app-family-tabs /></ion-footer> }
   `,
   styles: `
     .count { font-size: 13px; color: var(--tq-muted); font-weight: 600; margin: 2px 4px 10px; }

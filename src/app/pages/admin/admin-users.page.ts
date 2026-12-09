@@ -3,6 +3,7 @@ import {
   IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonMenuButton, IonRefresher, IonRefresherContent,
   IonSearchbar, IonSpinner, IonTitle, IonToolbar,
 } from '@ionic/angular';
+import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
@@ -76,8 +77,10 @@ export class AdminUsersPage {
   private q = '';
   private page = 1;
 
+  private route = inject(ActivatedRoute);
   ionViewWillEnter() {
     this.load(true);
+    if (this.route.snapshot.queryParamMap.get('add')) setTimeout(() => this.add(), 300);
   }
   async load(reset: boolean) {
     if (reset) this.page = 1;

@@ -8,6 +8,10 @@ import * as icons from './icons';
 import { AuthService } from './core/auth.service';
 import { visibleModules } from './core/modules';
 import { adminLinks } from './pages/school/admin-links';
+import { TabBarComponent, showTabs } from './pages/shared/tab-bar.component';
+import { NavigationEnd, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 import { initials, roleLabel } from './core/format';
 import { APP_NAME, APP_VERSION, COMPANY } from './core/config';
 
@@ -16,7 +20,7 @@ interface Link { title: string; url: string; icon: string; }
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonApp, IonSplitPane, IonMenu, IonContent, IonFooter, IonList, IonMenuToggle, IonItem, IonIcon, IonLabel, IonRouterOutlet, RouterLink, RouterLinkActive],
+  imports: [IonApp, IonSplitPane, IonMenu, IonContent, IonFooter, IonList, IonMenuToggle, IonItem, IonIcon, IonLabel, IonRouterOutlet, RouterLink, RouterLinkActive, TabBarComponent],
   template: `
     <ion-app>
       <ion-split-pane contentId="main" when="lg">
@@ -82,8 +86,9 @@ interface Link { title: string; url: string; icon: string; }
             <div class="foot">Powered by <b>{{ company }}</b> · v{{ version }}</div>
           </ion-footer>
         </ion-menu>
-        <ion-router-outlet id="main" />
+        <ion-router-outlet id="main" [class.with-tabs]="tabsOn()" />
       </ion-split-pane>
+      @if (tabsOn()) { <app-tab-bar class="tabs" /> }
     </ion-app>
   `,
   styles: `
@@ -112,6 +117,10 @@ interface Link { title: string; url: string; icon: string; }
 })
 export class App {
   protected auth = inject(AuthService);
+  private router = inject(Router);
+  private url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
+  /** Bottom menu on the main screens (not on details, forms, games or the login screen). */
+  protected tabsOn = computed(() => showTabs(this.url(), !!this.auth.user()));
   protected appName = APP_NAME;
   protected company = COMPANY;
   protected version = APP_VERSION;

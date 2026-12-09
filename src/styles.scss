@@ -162,7 +162,7 @@ ion-segment.tq-segment ion-segment-button { --indicator-color: #fff; --color-che
   --fx-teal: #14b8a6;
   --fx-ai: linear-gradient(135deg, #7c3aed 0%, #1447e6 55%, #1ea7ff 100%);
 }
-.fx-page { padding: 0 16px 110px; max-width: 760px; margin: 0 auto; }
+.fx-page { padding: 0 16px 40px; max-width: 760px; margin: 0 auto; }
 .fx-head {
   position: relative; overflow: hidden; color: #fff; padding: calc(18px + env(safe-area-inset-top)) 18px 64px;
   background: radial-gradient(120% 120% at 100% 0%, #1ea7ff 0%, rgba(30, 167, 255, 0) 55%), linear-gradient(150deg, #0b1740 0%, #1447e6 70%);
@@ -212,3 +212,10 @@ ion-footer.fx-foot { background: transparent; }
 .gm-result h2 { margin: 12px 0 4px; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
 .gm-result p { margin: 0; color: var(--tq-muted); font-size: 14px; }
 .gm-result .pts { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 9px 16px; border-radius: 999px; background: #fff7e6; color: #b45309; font-weight: 800; }
+
+/* ---------- bottom menu (all roles) ---------- */
+ion-router-outlet.with-tabs { bottom: calc(64px + env(safe-area-inset-bottom)); }
+@media (min-width: 992px) {
+  app-tab-bar.tabs { display: none !important; }
+  ion-router-outlet.with-tabs { bottom: 0; }
+}

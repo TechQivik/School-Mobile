@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent, IonFooter, IonIcon } from '@ionic/angular';
+import { IonContent, IonIcon } from '@ionic/angular';
 import { AiService, RewardsService } from '../../core/ai.service';
-import { FamilyTabsComponent } from './family-tabs.component';
 
 interface Game { key: string; title: string; text: string; icon: string; url: string; grad: string; tag: string; ai: boolean; }
 
@@ -10,7 +9,7 @@ interface Game { key: string; title: string; text: string; icon: string; url: st
 @Component({
   selector: 'app-learn',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonContent, IonFooter, IonIcon, FamilyTabsComponent],
+  imports: [RouterLink, IonContent, IonIcon],
   template: `
     <ion-content [fullscreen]="true">
       <header class="fx-head learnhead">
@@ -50,7 +49,6 @@ interface Game { key: string; title: string; text: string; icon: string; url: st
         </div>
       </div>
     </ion-content>
-    <ion-footer class="ion-no-border fx-foot"><app-family-tabs /></ion-footer>
   `,
   styles: `
     .learnhead { background: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #7c3aed 100%); }

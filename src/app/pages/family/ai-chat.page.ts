@@ -4,7 +4,6 @@ import { IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonMe
 import { AiService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { FamilyService } from '../../core/family.service';
-import { FamilyTabsComponent } from './family-tabs.component';
 
 interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; showTa?: boolean; busy?: boolean; error?: boolean; }
 
@@ -12,7 +11,7 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
 @Component({
   selector: 'app-ai-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonButton, IonContent, IonFooter, IonIcon, FamilyTabsComponent],
+  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonButton, IonContent, IonFooter, IonIcon],
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar class="aitb">
@@ -79,7 +78,6 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
         <textarea rows="1" [(ngModel)]="draft" (keydown.enter)="enter($event)" placeholder="Ask Qivi anything…" aria-label="Message" maxlength="1000"></textarea>
         <button class="go" (click)="send()" [disabled]="!draft.trim() || busy()" aria-label="Send"><ion-icon name="send" /></button>
       </div>
-      <app-family-tabs />
     </ion-footer>
   `,
   styles: `
@@ -116,7 +114,7 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
     .dots i { width: 7px; height: 7px; border-radius: 50%; background: #a78bfa; animation: blink 1.2s infinite; }
     .dots i:nth-child(2) { animation-delay: 0.2s; } .dots i:nth-child(3) { animation-delay: 0.4s; }
     @keyframes blink { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
-    .composer { display: flex; gap: 8px; align-items: flex-end; padding: 4px 12px 22px; background: #fff; }
+    .composer { display: flex; gap: 8px; align-items: flex-end; padding: 4px 12px 30px; background: #fff; }
     textarea { flex: 1; resize: none; border: 1px solid #e2e8f0; border-radius: 16px; padding: 11px 14px; font: inherit; font-size: 15px; max-height: 110px; outline: none; background: #f8fafc; }
     textarea:focus { border-color: #a78bfa; background: #fff; }
     .go { width: 46px; height: 46px; border-radius: 15px; border: 0; color: #fff; font-size: 19px; display: grid; place-items: center; background: var(--fx-ai); box-shadow: 0 8px 16px rgba(79, 43, 216, 0.3); }

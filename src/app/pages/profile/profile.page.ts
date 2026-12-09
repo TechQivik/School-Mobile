@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
-import { FamilyTabsComponent } from '../family/family-tabs.component';
+import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
 import { AiService, RewardsService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
@@ -11,7 +10,7 @@ import { initials, roleLabel } from '../../core/format';
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton, IonFooter, FamilyTabsComponent],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -61,7 +60,6 @@ import { initials, roleLabel } from '../../core/format';
         </ion-button>
       </div>
     </ion-content>
-    @if (isFamily()) { <ion-footer class="ion-no-border fx-foot"><app-family-tabs /></ion-footer> }
   `,
   styles: `
     .cover { height: 90px; background: var(--tq-gradient); }

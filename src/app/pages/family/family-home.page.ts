@@ -1,13 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent, IonFooter, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner } from '@ionic/angular';
+import { IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AiService } from '../../core/ai.service';
 import { FamilyService } from '../../core/family.service';
 import { greeting, initials, tint, todayLabel } from '../../core/format';
 import { formatValue } from '../../core/modules';
-import { FamilyTabsComponent } from './family-tabs.component';
 
 interface Glance { label: string; value: string; sub: string; icon: string; bg: string; fg: string; url: string; }
 
@@ -15,7 +14,7 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
 @Component({
   selector: 'app-family-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonContent, IonFooter, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner, FamilyTabsComponent],
+  imports: [RouterLink, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner],
   template: `
     <ion-content [fullscreen]="true">
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
@@ -131,7 +130,6 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
         }
       </div>
     </ion-content>
-    <ion-footer class="ion-no-border fx-foot"><app-family-tabs /></ion-footer>
   `,
   styles: `
     .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }

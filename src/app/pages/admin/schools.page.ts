@@ -46,7 +46,7 @@ import { chipClass, initials, tint } from '../../core/format';
         } @empty {
           <div class="tq-card tq-empty"><div class="ico"><ion-icon name="business-outline" /></div><h3>No schools found</h3><p>Try another search or filter.</p></div>
         }
-        @if (items().length) { <p class="hint">Tap a school to change its status.</p> }
+        @if (items().length) { <p class="hint">Tap a school to edit it, assign or renew a plan, or change its status.</p> }
       </div>
       <ion-fab slot="fixed" vertical="bottom" horizontal="end">
         <ion-fab-button routerLink="/admin/schools/new" aria-label="Add school"><ion-icon name="add-outline" /></ion-fab-button>
@@ -124,7 +124,7 @@ export class SchoolsPage {
         const v = await this.ui.form('Plan dates', [{ name: 'startDate', label: 'Start date', type: 'date', value: today }, { name: 'endDate', label: 'End date (blank = one billing cycle)', type: 'date' }], 'Assign',
           'Any current plan of this school is replaced.');
         if (!v) return;
-        const r = await this.api.post('/subscriptions', { schoolId: s._id, planId, startDate: v['startDate'] || today, ...(v['endDate'] ? { endDate: v['endDate'] } : {}) });
+        const r = await this.api.post('/subscriptions/assign', { schoolId: s._id, planId, startDate: v['startDate'] || today, ...(v['endDate'] ? { endDate: v['endDate'] } : {}) });
         await this.ui.toast(r.message || 'Plan assigned', 'success');
       } else if (a === 'delete') {
         const v = await this.ui.form('Delete school permanently?', [{ name: 'code', label: `Type ${s.code} to confirm` }], 'Delete',

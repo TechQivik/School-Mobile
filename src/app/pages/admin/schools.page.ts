@@ -95,25 +95,51 @@ export class SchoolsPage {
   }
 
   async actions(s: any) {
-    const set = (status: string) => async () => {
-      try {
-        await this.api.patch(`/schools/${s._id}/status`, { status });
-        await this.ui.toast(`${s.name} is now ${status.toLowerCase()}`, 'success');
-        this.load();
-      } catch (e) {
-        this.ui.error(e);
+    const opts: { text: string; value: string; role?: 'destructive' }[] = [
+      { text: 'Edit details', value: 'edit' },
+      { text: 'Assign / renew plan', value: 'plan' },
+    ];
+    if (s.status !== 'ACTIVE') opts.push({ text: 'Activate', value: 'ACTIVE' });
+    if (s.status !== 'PENDING') opts.push({ text: 'Mark as pending', value: 'PENDING' });
+    if (s.status !== 'SUSPENDED') opts.push({ text: 'Suspend', value: 'SUSPENDED', role: 'destructive' });
+    opts.push({ text: 'Delete school…', value: 'delete', role: 'destructive' });
+    const a = await this.ui.choose(`${s.name} · ${s.status}`, opts);
+    if (!a) return;
+    try {
+      if (a === 'edit') {
+        const v = await this.ui.form(`Edit ${s.name}`, [
+          { name: 'name', label: 'School name *', value: s.name }, { name: 'email', label: 'Email', type: 'email', value: s.email || '' },
+          { name: 'phone', label: 'Phone', value: s.phone || '' }, { name: 'city', label: 'City', value: s.city || '' }, { name: 'state', label: 'State', value: s.state || '' },
+        ], 'Save', `Code ${s.code} cannot be changed.`);
+        if (!v) return;
+        if (!v['name']) return this.ui.toast('School name is required', 'danger');
+        await this.api.patch(`/schools/${s._id}`, v);
+        await this.ui.toast('School updated', 'success');
+      } else if (a === 'plan') {
+        const plans = ((await this.api.get('/plans')).data.items || []).filter((p: any) => p.isActive !== false);
+        if (!plans.length) return this.ui.toast('Create an active plan first', 'danger');
+        const planId = await this.ui.choose('Choose a plan', plans.map((p: any) => ({ text: `${p.name} · ₹${p.price} / ${String(p.billingCycle || '').toLowerCase()}`, value: p._id })));
+        if (!planId) return;
+        const today = new Date().toISOString().slice(0, 10);
+        const v = await this.ui.form('Plan dates', [{ name: 'startDate', label: 'Start date', type: 'date', value: today }, { name: 'endDate', label: 'End date (blank = one billing cycle)', type: 'date' }], 'Assign',
+          'Any current plan of this school is replaced.');
+        if (!v) return;
+        const r = await this.api.post('/subscriptions', { schoolId: s._id, planId, startDate: v['startDate'] || today, ...(v['endDate'] ? { endDate: v['endDate'] } : {}) });
+        await this.ui.toast(r.message || 'Plan assigned', 'success');
+      } else if (a === 'delete') {
+        const v = await this.ui.form('Delete school permanently?', [{ name: 'code', label: `Type ${s.code} to confirm` }], 'Delete',
+          `This removes ${s.name} and ALL its data (users, students, fees…). It cannot be undone.`);
+        if (!v) return;
+        if ((v['code'] || '').toUpperCase() !== String(s.code).toUpperCase()) return this.ui.toast('The code did not match. Nothing was deleted.', 'danger');
+        const r = await this.api.request(`/schools/${s._id}`, { method: 'DELETE', body: { confirmCode: v['code'].toUpperCase() } });
+        await this.ui.toast((r as any).message || 'School deleted', 'success');
+      } else {
+        await this.api.patch(`/schools/${s._id}/status`, { status: a });
+        await this.ui.toast(`${s.name} is now ${a.toLowerCase()}`, 'success');
       }
-    };
-    const a = await this.sheet.create({
-      header: s.name,
-      subHeader: `Current status: ${s.status}`,
-      buttons: [
-        ...(s.status !== 'ACTIVE' ? [{ text: 'Activate', icon: 'checkmark-circle', handler: set('ACTIVE') }] : []),
-        ...(s.status !== 'PENDING' ? [{ text: 'Mark as pending', icon: 'time-outline', handler: set('PENDING') }] : []),
-        ...(s.status !== 'SUSPENDED' ? [{ text: 'Suspend', icon: 'close-circle', role: 'destructive', handler: set('SUSPENDED') }] : []),
-        { text: 'Cancel', role: 'cancel' },
-      ],
-    });
-    await a.present();
+      this.load();
+    } catch (e) {
+      this.ui.error(e);
+    }
   }
 }

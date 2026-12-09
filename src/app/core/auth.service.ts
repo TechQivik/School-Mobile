@@ -21,12 +21,19 @@ export class AuthService {
   readonly user = signal<User | null>(null);
   /** Modules unlocked by the school's subscription plan. */
   readonly modules = signal<Set<string>>(new Set());
+  /** What this role may do per module (view / create / edit / delete), from the school's role settings. */
+  readonly permissions = signal<Record<string, string[]> | null>(null);
+  /** Subscription end date of the school (from /school/tenant). */
+  readonly planEnds = signal<string | null>(null);
+  /** Message to show on the login screen after the server ended the session (school suspended, maintenance…). */
+  readonly notice = signal('');
   readonly isSuperAdmin = computed(() => this.user()?.role === 'SUPER_ADMIN');
 
   private restored?: Promise<User | null>;
 
   constructor() {
     this.api.onUnauthorized = () => this.clear(true);
+    this.api.onBlocked = (m) => this.blocked(m);
   }
 
   /** Restores the session saved on the device (runs once at startup). */
@@ -38,7 +45,12 @@ export class AuthService {
         this.user.set(r.data.user);
         await this.loadModules();
         return r.data.user;
-      } catch {
+      } catch (e) {
+        if (e instanceof ApiError && [402, 403, 503].includes(e.status)) this.notice.set(e.message);
+        if (e instanceof ApiError && e.status === 0) {
+          // Offline: keep the saved session, the screens will retry when the internet is back.
+          return null;
+        }
         await this.api.setToken(null);
         return null;
       }
@@ -61,9 +73,16 @@ export class AuthService {
     try {
       r = await this.api.post(first, body);
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status !== 401) throw e;
-      r = await this.api.post(second, body); // 401 here means wrong email or password
+      if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 503)) throw e;
+      try {
+        r = await this.api.post(second, body); // 401 here means wrong email or password
+      } catch (e2) {
+        // During maintenance a school user gets the maintenance message, not "invalid password".
+        if (e.status === 503 && e2 instanceof ApiError && e2.status === 401) throw e;
+        throw e2;
+      }
     }
+    this.notice.set('');
     if (!r.data?.token) throw new Error('Server did not return a mobile token. Update the backend.');
     await Preferences.set({ key: memo, value: r.data.user.role === 'SUPER_ADMIN' ? 'super-admin' : 'school' });
     await this.api.setToken(r.data.token);
@@ -75,12 +94,18 @@ export class AuthService {
 
   async loadModules(): Promise<void> {
     const u = this.user();
-    if (!u || u.role === 'SUPER_ADMIN') return this.modules.set(new Set());
+    if (!u || u.role === 'SUPER_ADMIN') {
+      this.permissions.set(null);
+      return this.modules.set(new Set());
+    }
     try {
       const r = await this.api.get('/school/tenant');
       this.modules.set(new Set(r.data.modules || []));
+      this.permissions.set(r.data.permissions || null);
+      this.planEnds.set(r.data.endDate || null);
     } catch {
       this.modules.set(new Set());
+      this.permissions.set(null);
     }
   }
 
@@ -97,8 +122,21 @@ export class AuthService {
     await this.api.setToken(null);
     this.user.set(null);
     this.modules.set(new Set());
+    this.permissions.set(null);
     this.restored = Promise.resolve(null);
     if (redirect) this.router.navigateByUrl('/login', { replaceUrl: true });
+  }
+
+  /** Called by the API layer when the school is switched off while the app is open. */
+  async blocked(message: string) {
+    this.notice.set(message);
+    await this.clear(true);
+  }
+
+  /** Keeps the signed-in name/email up to date after "Edit profile". */
+  patchUser(p: Partial<User>) {
+    const u = this.user();
+    if (u) this.user.set({ ...u, ...p });
   }
 
   homeUrl(): string {

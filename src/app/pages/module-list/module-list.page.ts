@@ -8,7 +8,7 @@ import { ApiService } from '../../core/api.service';
 import { FamilyTabsComponent } from '../family/family-tabs.component';
 import { UiService } from '../../core/ui.service';
 import { AuthService } from '../../core/auth.service';
-import { findModule, formatValue, subtitle } from '../../core/modules';
+import { can, findModule, formatValue, subtitle } from '../../core/modules';
 import { chipClass, initials, tint } from '../../core/format';
 
 @Component({
@@ -44,7 +44,7 @@ import { chipClass, initials, tint } from '../../core/format';
           <div class="tq-card tq-empty">
             <div class="ico"><ion-icon [name]="mod?.icon || 'document-text-outline'" /></div>
             <h3>{{ q ? 'No results' : 'Nothing here yet' }}</h3>
-            <p>{{ q ? 'Try a different search.' : canWrite() ? 'Tap + to add the first one.' : 'New items will appear here.' }}</p>
+            <p>{{ q ? 'Try a different search.' : canAdd() || canRun() ? 'Tap + to add the first one.' : 'New items will appear here.' }}</p>
           </div>
         } @else {
           <div class="count">{{ total() }} {{ total() === 1 ? 'record' : 'records' }}</div>
@@ -66,11 +66,11 @@ import { chipClass, initials, tint } from '../../core/format';
         }
       </div>
 
-      @if (canWrite() && mod!.runAction) {
+      @if (canRun()) {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-          <ion-fab-button (click)="run()" [attr.aria-label]="mod!.runAction.label"><ion-icon name="play-outline" /></ion-fab-button>
+          <ion-fab-button (click)="run()" [attr.aria-label]="mod!.runAction!.label"><ion-icon name="play-outline" /></ion-fab-button>
         </ion-fab>
-      } @else if (canWrite() && mod!.fields.length) {
+      } @else if (canAdd()) {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
           <ion-fab-button [routerLink]="['/m', mod!.key, 'new']" aria-label="Add"><ion-icon name="add-outline" /></ion-fab-button>
         </ion-fab>
@@ -107,7 +107,10 @@ export class ModuleListPage {
   protected q = '';
 
   protected hasMore = computed(() => this.items().length < this.total());
-  protected canWrite = computed(() => !!this.mod && this.mod.writeRoles.includes(this.auth.user()?.role as any));
+  /** + button: allowed by the role settings, and the module has an add form. */
+  protected canAdd = computed(() => !!this.mod && !this.mod.noCreate && !!this.mod.fields.length && can(this.auth.user()?.role, this.auth.permissions(), this.mod, 'create'));
+  /** Server actions like "Run payroll" are School Admin only. */
+  protected canRun = computed(() => !!this.mod?.runAction && this.auth.user()?.role === 'SCHOOL_ADMIN');
   protected fmt = formatValue;
   protected chip = chipClass;
 

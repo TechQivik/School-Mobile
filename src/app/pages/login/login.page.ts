@@ -103,6 +103,11 @@ export class LoginPage {
   protected email = '';
   protected password = '';
 
+  ionViewWillEnter() {
+    // e.g. "This school has been suspended…" or the maintenance message, after the server ended the session.
+    if (this.auth.notice()) this.error.set(this.auth.notice());
+  }
+
   async submit() {
     const email = this.email.trim();
     if (!email || !this.password) return this.error.set('Please enter your email and password.');

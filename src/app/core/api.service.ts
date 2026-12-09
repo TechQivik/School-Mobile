@@ -34,6 +34,8 @@ export class ApiService {
 
   /** Called when the server says the session is no longer valid. */
   onUnauthorized: () => void = () => {};
+  /** Called when the school was suspended / has no plan, or the platform is in maintenance. */
+  onBlocked: (message: string) => void = () => {};
 
   async loadToken(): Promise<string | null> {
     if (!this.loaded) {
@@ -73,6 +75,10 @@ export class ApiService {
     }
     const json = await res.json().catch(() => ({}));
     if (res.status === 401 && this.token && !path.includes('/login')) this.onUnauthorized();
+    // School switched off / no live plan / maintenance: the session can't be used any more.
+    if (this.token && !path.includes('/login') && (res.status === 503 || (res.status === 403 && /suspended|pending approval|no active subscription|no longer exists|not linked to a school/i.test(json.message || '')))) {
+      this.onBlocked(json.message || 'Your school account is not available right now.');
+    }
     if (!res.ok) throw new ApiError(json.message || `Request failed (${res.status})`, res.status);
     if ((opts.method || 'GET') !== 'GET') this.cache.clear();
     return json as T;

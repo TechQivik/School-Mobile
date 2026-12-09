@@ -24,6 +24,9 @@ export const ALL_MODULES = ['STUDENTS', 'TEACHERS', 'PARENTS', 'ADMISSIONS', 'AC
       <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-back-button defaultHref="/admin/plans" text="" /></ion-buttons>
         <ion-title>{{ id ? 'Edit plan' : 'Create plan' }}</ion-title>
+        @if (id) {
+          <ion-buttons slot="end"><ion-button (click)="remove()" aria-label="Delete plan"><ion-icon slot="icon-only" name="trash-outline" /></ion-button></ion-buttons>
+        }
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -130,6 +133,17 @@ export class PlanFormPage {
 
   toggleAll() {
     this.selected.set(this.allOn() ? new Set() : new Set(ALL_MODULES));
+  }
+
+  async remove() {
+    if (!(await this.ui.confirm('Delete this plan?', 'Only possible when no school has ever used it. Otherwise switch it off (Active) instead.', 'Delete'))) return;
+    try {
+      await this.api.delete(`/plans/${this.id}`);
+      await this.ui.toast('Plan deleted', 'success');
+      this.nav.back();
+    } catch (e) {
+      this.ui.error(e);
+    }
   }
 
   async save() {

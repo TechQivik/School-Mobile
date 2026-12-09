@@ -8,13 +8,15 @@ import { AuthService } from '../../core/auth.service';
 import { findModule, formatValue, visibleModules } from '../../core/modules';
 import { greeting, initials, roleLabel, tint, todayLabel } from '../../core/format';
 import { FamilyService } from '../../core/family.service';
+import { SchoolDashComponent } from '../school/school-dash.component';
+import { adminLinks } from '../school/admin-links';
 
 interface Stat { label: string; value: number | null; icon: string; url: string; }
 
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
+  imports: [RouterLink, SchoolDashComponent, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -57,7 +59,11 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           }
         }
 
-        @if (stats().length) {
+        @if (isAdmin()) {
+          @if (dash()) { <app-school-dash [d]="dash()" /> }
+          @else if (dashErr()) { <div class="tq-card dErr">{{ dashErr() }}</div> }
+          @else { <div class="tq-card dErr"><ion-skeleton-text animated style="width: 70%" /></div> }
+        } @else if (stats().length) {
           <div class="stats">
             @for (s of stats(); track s.label) {
               <a class="stat tq-card" [routerLink]="s.url">
@@ -137,6 +143,7 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
     .ntitle { font-weight: 650; font-size: 15px; }
     .nbody { font-size: 13px; color: var(--tq-muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ndate { font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
+    .dErr { margin-top: 14px; padding: 14px; font-size: 13.5px; color: var(--tq-muted); }
     .none { padding: 18px; text-align: center; color: var(--tq-muted); font-size: 14px; }
     .kid { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; }
     .grow { flex: 1; min-width: 0; }
@@ -169,13 +176,17 @@ export class HomePage {
       list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
     }
     if (u?.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' });
-    for (const m of visibleModules(u?.role, ents)) list.push({ title: m.title, url: `/m/${m.key}`, icon: m.icon });
+    for (const m of visibleModules(u?.role, ents, this.auth.permissions())) list.push({ title: m.title, url: `/m/${m.key}`, icon: m.icon });
+    if (u?.role === 'SCHOOL_ADMIN') list.push(...adminLinks(ents));
     return list.map((t) => ({ ...t, ...tint(t.title) }));
   });
 
   protected stats = signal<Stat[]>([]);
+  protected isAdmin = computed(() => this.auth.user()?.role === 'SCHOOL_ADMIN');
+  protected dash = signal<any>(null);
+  protected dashErr = signal('');
   protected notices = signal<any[]>([]);
-  protected hasNotices = computed(() => visibleModules(this.auth.user()?.role, this.auth.modules()).some((m) => m.key === 'notifications'));
+  protected hasNotices = computed(() => visibleModules(this.auth.user()?.role, this.auth.modules(), this.auth.permissions()).some((m) => m.key === 'notifications'));
 
   ionViewWillEnter() {
     this.loadDashboard();
@@ -190,8 +201,25 @@ export class HomePage {
     return ['homework', 'notifications', 'events'];
   }
 
+  /** School Admin: one call returns everything for the dashboard. */
+  private async loadAdminDash() {
+    const cached = this.api.peek('/school/dashboard');
+    if (cached) this.dash.set(cached.data);
+    try {
+      this.dash.set((await this.api.get('/school/dashboard')).data);
+      this.dashErr.set('');
+    } catch (e: any) {
+      if (!this.dash()) this.dashErr.set(e?.message || 'Could not load the dashboard.');
+    }
+  }
+
   async loadDashboard() {
-    const allowed = new Set(visibleModules(this.auth.user()?.role, this.auth.modules()).map((m) => m.key));
+    if (this.isAdmin()) {
+      await this.loadAdminDash();
+      if (this.hasNotices()) this.api.get('/school/notifications', { limit: 3 }).then((r) => this.notices.set(r.data.items)).catch(() => this.notices.set([]));
+      return;
+    }
+    const allowed = new Set(visibleModules(this.auth.user()?.role, this.auth.modules(), this.auth.permissions()).map((m) => m.key));
     const keys = this.statKeys().filter((k) => allowed.has(k));
     const labels: Record<string, string> = { students: 'Students', teachers: 'Teachers', leaves: 'Leave requests', homework: 'Homework', notifications: 'Notices', events: 'Events' };
     const peekTotal = (k: string) => this.api.peek(`/school/${findModule(k)!.path}`, { limit: 1 })?.data?.pagination?.total ?? null;

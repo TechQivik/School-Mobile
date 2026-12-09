@@ -8,7 +8,7 @@ import { ApiService } from '../../core/api.service';
 import { AiService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
-import { findModule, formatValue, labelFor } from '../../core/modules';
+import { REF_KEYS, REF_SOURCES, RecordAction, can, findModule, formatValue, labelFor } from '../../core/modules';
 import { chipClass, initials, tint } from '../../core/format';
 
 const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy']);
@@ -22,9 +22,14 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
       <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-back-button [defaultHref]="'/m/' + mod?.key" text="" /></ion-buttons>
         <ion-title>{{ mod?.title }}</ion-title>
-        @if (canDelete()) {
-          <ion-buttons slot="end"><ion-button (click)="remove()" aria-label="Delete"><ion-icon slot="icon-only" name="trash-outline" /></ion-button></ion-buttons>
-        }
+        <ion-buttons slot="end">
+          @if (canEdit()) {
+            <ion-button (click)="edit()" aria-label="Edit"><ion-icon slot="icon-only" name="create-outline" /></ion-button>
+          }
+          @if (canDelete()) {
+            <ion-button (click)="remove()" aria-label="Delete"><ion-icon slot="icon-only" name="trash-outline" /></ion-button>
+          }
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -50,7 +55,15 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
             @for (k of keys(); track k) {
               <div class="field">
                 <div class="k">{{ label(k) }}</div>
-                <div class="v">{{ show(k) }}</div>
+                @if (rows(k); as list) {
+                  @if (list.length) {
+                    <div class="rows">
+                      @for (r of list; track $index) { <div class="rw">{{ r }}</div> }
+                    </div>
+                  } @else { <div class="v">—</div> }
+                } @else {
+                  <div class="v">{{ show(k) }}</div>
+                }
               </div>
             }
             @if (signedCount() !== null) {
@@ -76,9 +89,14 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
             </section>
           }
 
-          @if (canDecideLeave() || canSignHomework()) {
+          @if (canDecideLeave() || canSignHomework() || extra().length) {
             <div class="tq-section-title">Actions</div>
             <div class="actions">
+              @for (a of extra(); track a.key) {
+                <ion-button class="tq-btn" [class.tq-btn-gradient]="a.primary" [fill]="a.primary ? 'solid' : 'outline'" expand="block" (click)="runAction(a.key)" [disabled]="acting()">
+                  <ion-icon slot="start" [name]="a.icon" /> {{ a.label }}
+                </ion-button>
+              }
               @if (canDecideLeave()) {
                 <ion-button class="tq-btn" expand="block" color="success" (click)="decide('APPROVED')"><ion-icon slot="start" name="checkmark-circle" /> Approve leave</ion-button>
                 <ion-button class="tq-btn" expand="block" color="danger" fill="outline" (click)="decide('REJECTED')"><ion-icon slot="start" name="close-circle" /> Reject leave</ion-button>
@@ -105,6 +123,8 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
     .v { font-size: 15px; font-weight: 500; margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
     .mono { font-family: ui-monospace, monospace; font-size: 13px; user-select: all; color: #334155; }
     .actions { display: grid; gap: 10px; }
+    .rows { display: grid; gap: 6px; margin-top: 6px; }
+    .rw { padding: 8px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--tq-border); font-size: 14px; }
     .ico.err { background: #fdecec; color: #dc2626; }
     .trn { margin-top: 14px; padding: 12px 14px; }
     .trh { display: flex; align-items: center; gap: 12px; }
@@ -137,7 +157,25 @@ export class ModuleDetailPage {
   protected chip = chipClass;
 
   private role = computed(() => this.auth.user()?.role);
-  protected canDelete = computed(() => this.role() === 'SCHOOL_ADMIN' && !!this.item());
+  private perms = computed(() => this.auth.permissions());
+  protected canDelete = computed(() => !!this.item() && can(this.role(), this.perms(), this.mod, 'delete'));
+  protected canEdit = computed(() => !!this.item() && !!(this.mod?.editFields?.length || this.mod?.fields.length) && can(this.role(), this.perms(), this.mod, 'edit')
+    && !(this.mod?.key === 'exams' && this.item()?.published));
+  protected acting = signal(false);
+  /** Names for linked records (class, student, subject, teacher, academic year) instead of raw IDs. */
+  private names = signal<Record<string, string>>({});
+  /** Extra actions for this record, mirroring the website (School Admin only on the server). */
+  protected extra = computed(() => {
+    const it = this.item(), m = this.mod, admin = this.role() === 'SCHOOL_ADMIN';
+    if (!it || !m || !admin) return [] as { key: RecordAction; label: string; icon: string; primary?: boolean }[];
+    const out: { key: RecordAction; label: string; icon: string; primary?: boolean }[] = [];
+    const has = (a: RecordAction) => m.actions?.includes(a);
+    if (has('enroll') && it.status === 'APPROVED') out.push({ key: 'enroll', label: 'Enroll as student', icon: 'person-add-outline', primary: true });
+    if (has('publish') && !it.published) out.push({ key: 'publish', label: 'Publish results', icon: 'megaphone-outline', primary: true });
+    if (has('generate')) out.push({ key: 'generate', label: 'Generate invoices', icon: 'receipt-outline', primary: true });
+    if (has('pay') && it.status !== 'PAID') out.push({ key: 'pay', label: 'Record payment', icon: 'cash-outline', primary: true });
+    return out;
+  });
   protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && (this.role() === 'SCHOOL_ADMIN' || this.role() === 'TEACHER'));
   protected canSignHomework = computed(() => this.mod?.key === 'homework' && (this.role() === 'SCHOOL_ADMIN' || (this.role() === 'PARENT' && this.unsignedKids().length > 0)));
   /** Parent's children in this homework's class who have not signed yet. */
@@ -164,7 +202,7 @@ export class ModuleDetailPage {
     return [...new Set(ordered)].filter((k) => !HIDDEN.has(k) && k !== this.mod!.titleField && k !== this.mod!.badgeField && k !== 'createdAt' && k in it);
   });
 
-  /** Shows the child's name instead of a raw id when the record is about the parent's own child. */
+  /** Shows names instead of raw ids (the parent's own child, or the linked class / student / subject …). */
   protected show(k: string) {
     const v = this.item()?.[k];
     if ((k === 'applicantId' || k === 'studentId') && this.family.nameOf(v)) return this.family.nameOf(v);
@@ -172,7 +210,37 @@ export class ModuleDetailPage {
       const c = this.family.children().find((x) => String(x.classId) === String(v) && x.className);
       if (c) return c.className!;
     }
+    if (REF_KEYS[k] && v && this.names()[String(v)]) return this.names()[String(v)];
+    if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}`).join('\n') : '—';
     return this.fmt(v);
+  }
+
+  /** Repeating rows (exam subjects, fee components) shown one per line. */
+  protected rows(k: string): string[] | null {
+    const f = this.mod?.fields.find((x) => x.key === k && x.type === 'lines');
+    const v = this.item()?.[k];
+    if (!f || !Array.isArray(v)) return null;
+    return v.map((row: any) => (f.sub || []).filter((c) => row[c.key] !== undefined && row[c.key] !== null && row[c.key] !== '')
+      .map((c) => `${c.label.replace(/ \(₹\)$/, '')}: ${REF_KEYS[c.key] && this.names()[String(row[c.key])] ? this.names()[String(row[c.key])] : this.fmt(row[c.key])}`).join(' · '));
+  }
+
+  /** Staff only: look up the names of linked records (lists are cached, so this is quick). */
+  private async loadNames() {
+    if (this.family.isFamily()) return;
+    const it = this.item();
+    if (!it) return;
+    const keys = new Set<string>(Object.keys(it).filter((k) => REF_KEYS[k] && it[k]));
+    for (const f of this.mod?.fields || []) if (f.type === 'lines') for (const c of f.sub || []) if (REF_KEYS[c.key]) keys.add(c.key);
+    const sources = new Set([...keys].map((k) => REF_KEYS[k]));
+    await Promise.all([...sources].map(async (src) => {
+      const def = REF_SOURCES[src];
+      try {
+        const r = this.api.peek(def.path, { limit: 100 }) || (await this.api.get(def.path, { limit: 100 }));
+        const add: Record<string, string> = {};
+        for (const x of r.data.items || []) add[String(x._id)] = def.label(x);
+        this.names.update((n) => ({ ...n, ...add }));
+      } catch { /* no access: keep the id */ }
+    }));
   }
 
   protected label(k: string) {
@@ -190,6 +258,7 @@ export class ModuleDetailPage {
     try {
       const r = await this.api.get(`/school/${this.mod.path}/${this.id}`);
       this.item.set(r.data.item);
+      this.loadNames();
     } catch (e: any) {
       this.error.set(e.message);
     }
@@ -208,6 +277,56 @@ export class ModuleDetailPage {
       this.ui.error(e);
     } finally {
       this.trBusy.set(false);
+    }
+  }
+
+  edit() {
+    this.nav.navigateForward(`/m/${this.mod!.key}/${this.id}/edit`);
+  }
+
+  async runAction(key: RecordAction) {
+    const it = this.item();
+    let req: Promise<any> | null = null;
+    if (key === 'enroll') {
+      const classes = this.api.peek(REF_SOURCES.classes.path, { limit: 100 }) || (await this.api.get(REF_SOURCES.classes.path, { limit: 100 }).catch(() => null));
+      const list = classes?.data?.items || [];
+      if (!list.length) return this.ui.toast(REF_SOURCES.classes.empty, 'danger');
+      const classId = await this.ui.choose('Enroll into which class?', list.map((c: any) => ({ text: REF_SOURCES.classes.label(c), value: c._id })));
+      if (!classId) return;
+      const v = await this.ui.form('Enroll student', [{ name: 'admissionNo', label: 'Admission no *', placeholder: 'Admission no (required)' }], 'Enroll', `${it.applicantName} will be added to Students.`);
+      if (!v) return;
+      if (!v['admissionNo']) return this.ui.toast('Admission no is required', 'danger');
+      req = this.api.post(`/school/admissions/${this.id}/enroll`, { admissionNo: v['admissionNo'], classId });
+    } else if (key === 'publish') {
+      if (!(await this.ui.confirm('Publish results?', 'Parents and students will see the results. Marks will be locked.', 'Publish'))) return;
+      req = this.api.post(`/school/exams/${this.id}/publish`);
+    } else if (key === 'generate') {
+      if (!(await this.ui.confirm('Generate invoices?', 'Creates fee invoices for every active student in scope. Safe to repeat – no duplicates.', 'Generate'))) return;
+      req = this.api.post(`/school/fee-structures/${this.id}/generate`);
+    } else if (key === 'pay') {
+      const balance = Math.max(0, (it.amount || 0) - (it.discount || 0) - (it.paid || 0));
+      const v = await this.ui.form('Record payment', [
+        { name: 'amount', label: 'Amount (₹) *', type: 'number', value: balance || '' },
+        { name: 'ref', label: 'Reference no (optional)' },
+      ], 'Next', `Balance due: ₹${balance.toLocaleString('en-IN')}`);
+      if (!v) return;
+      const amount = Number(v['amount']);
+      if (!(amount > 0)) return this.ui.toast('Enter an amount', 'danger');
+      const mode = await this.ui.choose('Paid by', ['CASH', 'UPI', 'CARD', 'ONLINE'].map((m) => ({ text: m, value: m })));
+      if (!mode) return;
+      req = this.api.post(`/school/fee-invoices/${this.id}/pay`, { amount, mode, ...(v['ref'] ? { ref: v['ref'] } : {}) });
+    }
+    if (!req) return;
+    this.acting.set(true);
+    try {
+      const r = await req;
+      const msg = key === 'pay' && r?.data?.receiptNo ? `Payment recorded. Receipt ${r.data.receiptNo}` : r?.message || ({ enroll: 'Student enrolled', publish: 'Results published', generate: 'Invoices generated', pay: 'Payment recorded', 'decide-leave': 'Done' } as const)[key];
+      await this.ui.toast(msg, 'success');
+      this.load();
+    } catch (e) {
+      this.ui.error(e);
+    } finally {
+      this.acting.set(false);
     }
   }
 

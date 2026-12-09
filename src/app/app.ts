@@ -7,6 +7,7 @@ import { addIcons } from 'ionicons';
 import * as icons from './icons';
 import { AuthService } from './core/auth.service';
 import { visibleModules } from './core/modules';
+import { adminLinks } from './pages/school/admin-links';
 import { initials, roleLabel } from './core/format';
 import { APP_NAME, APP_VERSION, COMPANY } from './core/config';
 
@@ -131,19 +132,23 @@ export class App {
         { title: 'Schools', url: '/admin/schools', icon: 'business-outline' },
         { title: 'Subscription plans', url: '/admin/plans', icon: 'pricetags-outline' },
         { title: 'Subscriptions', url: '/admin/subscriptions', icon: 'card-outline' },
+        { title: 'Admin users', url: '/admin/users', icon: 'people-outline' },
+        { title: 'Teacher permissions', url: '/admin/roles', icon: 'shield-checkmark-outline' },
+        { title: 'Reports', url: '/admin/reports', icon: 'stats-chart-outline' },
+        { title: 'Platform settings', url: '/admin/settings', icon: 'settings-outline' },
       ];
     }
     const list: Link[] = [{ title: 'Home', url: '/home', icon: 'home-outline' }];
     if ((u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') && this.auth.modules().has('STUDENT_ATTENDANCE')) {
       list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
     }
-    if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' });
+    if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' }, ...adminLinks(this.auth.modules()));
     return list;
   });
 
   protected modules = computed<Link[]>(() => {
     const u = this.auth.user();
     if (!u || u.role === 'SUPER_ADMIN') return [];
-    return visibleModules(u.role, this.auth.modules()).map((m) => ({ title: m.title, url: `/m/${m.key}`, icon: m.icon }));
+    return visibleModules(u.role, this.auth.modules(), this.auth.permissions()).map((m) => ({ title: m.title, url: `/m/${m.key}`, icon: m.icon }));
   });
 }

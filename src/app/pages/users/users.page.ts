@@ -51,9 +51,9 @@ import { initials, roleLabel, tint } from '../../core/format';
           @for (u of shown(); track u._id) {
             <div class="row tq-card" [class.off]="u.isActive === false">
               <div class="tq-avatar" [style.background]="tone(u.name).bg" [style.color]="tone(u.name).fg">{{ ini(u.name) }}</div>
-              <button type="button" class="grow info" (click)="editChildren(u)" [disabled]="role() === 'TEACHER'">
+              <button type="button" class="grow info" (click)="openUser(u)">
                 <div class="t">{{ u.name }}</div>
-                <div class="st">{{ u.email }}</div>
+                <div class="st">{{ u.email }}{{ u.lastLoginAt ? ' · last sign-in ' + fmtDate(u.lastLoginAt) : '' }}</div>
                 @if (role() !== 'TEACHER') {
                   @if (u.children?.length) {
                     <div class="kids"><ion-icon name="people-outline" /> {{ kidNames(u) }}</div>
@@ -65,7 +65,7 @@ import { initials, roleLabel, tint } from '../../core/format';
               <ion-toggle [checked]="u.isActive !== false" (ionChange)="setActive(u, $event.detail.checked)" [attr.aria-label]="'Login enabled for ' + u.name" />
             </div>
           }
-          <p class="hint">{{ role() === 'TEACHER' ? '' : 'Tap a name to link or change children. ' }}Turn the switch off to block a user from signing in.</p>
+          <p class="hint">Tap a name to edit, reset the password{{ role() === 'TEACHER' ? '' : ', link children' }} or delete the login. Turn the switch off to block a user from signing in.</p>
         }
       </div>
 
@@ -132,6 +132,40 @@ export class UsersPage {
 
   protected kidNames(u: any) {
     return (u.children || []).map((c: any) => c.name).join(', ');
+  }
+
+  protected fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+
+  /** Everything you can do with one login. */
+  async openUser(u: any) {
+    const opts: { text: string; value: string; role?: 'destructive' }[] = [];
+    if (u.role === 'PARENT' || u.role === 'STUDENT') opts.push({ text: u.role === 'PARENT' ? 'Link / change children' : 'Link student record', value: 'children' });
+    opts.push({ text: 'Edit name & email', value: 'edit' }, { text: 'Reset password', value: 'password' }, { text: 'Delete login', value: 'delete', role: 'destructive' });
+    const a = await this.ui.choose(u.name, opts);
+    if (a === 'children') return this.editChildren(u);
+    try {
+      if (a === 'edit') {
+        const v = await this.ui.form(`Edit ${u.name}`, [{ name: 'name', label: 'Name *', value: u.name }, { name: 'email', label: 'Email *', type: 'email', value: u.email }]);
+        if (!v) return;
+        if (!v['name'] || !v['email']) return this.ui.toast('Name and email are required', 'danger');
+        const r = await this.api.patch(`/school/users/${u._id}`, { name: v['name'], email: v['email'] });
+        this.items.update((list) => list.map((x) => (x._id === u._id ? { ...x, name: r.data.user.name, email: r.data.user.email } : x)));
+        await this.ui.toast('Login updated', 'success');
+      } else if (a === 'password') {
+        const v = await this.ui.form('Reset password', [{ name: 'p', label: 'New password (min 10 characters)', type: 'password' }], 'Reset', `Give the new password to ${u.name}.`);
+        if (!v) return;
+        if ((v['p'] || '').length < 10) return this.ui.toast('Password must be at least 10 characters', 'danger');
+        await this.api.patch(`/school/users/${u._id}`, { newPassword: v['p'] });
+        await this.ui.toast('Password changed', 'success');
+      } else if (a === 'delete') {
+        if (!(await this.ui.confirm(`Delete ${u.name}’s login?`, 'They can no longer sign in. Student / parent records stay, only the login is removed.', 'Delete'))) return;
+        await this.api.delete(`/school/users/${u._id}`);
+        this.items.update((list) => list.filter((x) => x._id !== u._id));
+        await this.ui.toast('Login deleted', 'success');
+      }
+    } catch (e) {
+      this.ui.error(e);
+    }
   }
 
   /** Link or change the children of a parent login (or the student record of a student login). */

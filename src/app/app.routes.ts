@@ -34,6 +34,7 @@ export const routes: Routes = [
   { path: 'school-settings', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/school-settings.page').then((m) => m.SchoolSettingsPage) },
   { path: 'reports', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/reports.page').then((m) => m.SchoolReportsPage) },
   { path: 'branches', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/branches.page').then((m) => m.BranchesPage) },
+  { path: 'teacher-access', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/shared/teacher-access.page').then((m) => m.TeacherAccessPage) },
   { path: 'roles', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/shared/roles.page').then((m) => m.RolesPage) },
 
   // Super Admin
@@ -44,6 +45,7 @@ export const routes: Routes = [
   { path: 'admin/plans/new', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/plan-form.page').then((m) => m.PlanFormPage) },
   { path: 'admin/plans/:id', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/plan-form.page').then((m) => m.PlanFormPage) },
   { path: 'admin/users', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/admin-users.page').then((m) => m.AdminUsersPage) },
+  { path: 'admin/teacher-access', canActivate: [superAdminGuard], data: { platform: true }, loadComponent: () => import('./pages/shared/teacher-access.page').then((m) => m.TeacherAccessPage) },
   { path: 'admin/roles', canActivate: [superAdminGuard], data: { platform: true }, loadComponent: () => import('./pages/shared/roles.page').then((m) => m.RolesPage) },
   { path: 'admin/reports', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/platform-reports.page').then((m) => m.PlatformReportsPage) },
   { path: 'admin/settings', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/platform-settings.page').then((m) => m.PlatformSettingsPage) },

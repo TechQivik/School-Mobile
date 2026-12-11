@@ -8,7 +8,7 @@ import {
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
-import { Field, REF_SOURCES, RefSource, checkField, findModule, singular } from '../../core/modules';
+import { Field, REF_SOURCES, RefSource, checkField, findModule, normalizeTime, singular } from '../../core/modules';
 
 import { FamilyService } from '../../core/family.service';
 
@@ -60,6 +60,61 @@ import { FamilyService } from '../../core/family.service';
                 } @else {
                   <div class="warn small"><ion-icon name="alert-circle-outline" /><span><b>{{ f.label }}{{ f.required ? ' *' : '' }}:</b> {{ refEmpty(f) }}</span></div>
                 }
+              }
+              @case ('applicant') {
+                @if (editId) {
+                  <div class="locked"><span>Leave for</span><b>{{ model['applicantType'] === 'STAFF' ? 'Staff' : 'Student' }} · {{ model['applicantName'] || '—' }}</b></div>
+                } @else {
+                  <div class="seg-label">Leave for *</div>
+                  <div class="seg" role="radiogroup" aria-label="Leave for">
+                    <button type="button" role="radio" [attr.aria-checked]="model['applicantType'] === 'STUDENT'" [class.on]="model['applicantType'] === 'STUDENT'" (click)="setApplicantType('STUDENT')">
+                      <ion-icon name="school-outline" /> Student</button>
+                    <button type="button" role="radio" [attr.aria-checked]="model['applicantType'] === 'STAFF'" [class.on]="model['applicantType'] === 'STAFF'" (click)="setApplicantType('STAFF')">
+                      <ion-icon name="person-outline" /> Staff</button>
+                  </div>
+                  @if (model['applicantType'] === 'STAFF') {
+                    @if (refs()['teachers'] === undefined) {
+                      <ion-select class="tq-input" fill="outline" label="Staff member *" labelPlacement="floating" disabled placeholder="Loading…" />
+                    } @else if (refs()['teachers']!.length) {
+                      <ion-select class="tq-input" fill="outline" label="Staff member *" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                        [(ngModel)]="model['applicantId']" (ngModelChange)="clearErr('applicantId')" name="staffPick">
+                        @for (t of refs()['teachers']; track t._id) { <ion-select-option [value]="t._id">{{ teacherLabel(t) }}</ion-select-option> }
+                      </ion-select>
+                    } @else { <div class="warn small"><ion-icon name="alert-circle-outline" /><span>No staff yet. Add one in Teachers first.</span></div> }
+                  }
+                  @if (model['applicantType'] === 'STUDENT') {
+                    @if (refs()['academic-years']?.length === 0) {
+                      <div class="warn small"><ion-icon name="alert-circle-outline" /><span>No academic years yet. Add one in Academic years first.</span></div>
+                    } @else {
+                      <ion-select class="tq-input" fill="outline" label="Academic year *" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                        [(ngModel)]="model['academicYearId']" (ngModelChange)="pickYear()" name="yearPick">
+                        @for (y of refs()['academic-years'] || []; track y._id) { <ion-select-option [value]="y._id">{{ y.name }}{{ y.isCurrent ? ' (current)' : '' }}</ion-select-option> }
+                      </ion-select>
+                    }
+                    @if (model['academicYearId']) {
+                      @if (yearClasses().length) {
+                        <ion-select class="tq-input" fill="outline" label="Class *" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                          [(ngModel)]="model['classId']" (ngModelChange)="pickClass()" name="classPick">
+                          @for (c of yearClasses(); track c._id) { <ion-select-option [value]="c._id">{{ clsLabel(c) }}</ion-select-option> }
+                        </ion-select>
+                      } @else { <div class="warn small"><ion-icon name="alert-circle-outline" /><span>No classes in this academic year.</span></div> }
+                    }
+                    @if (model['classId']) {
+                      @if (classStudents() === null) {
+                        <ion-select class="tq-input" fill="outline" label="Student *" labelPlacement="floating" disabled placeholder="Loading students…" />
+                      } @else if (classStudents()!.length) {
+                        <ion-select class="tq-input" fill="outline" label="Student *" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                          [(ngModel)]="model['applicantId']" (ngModelChange)="clearErr('applicantId')" name="studentPick">
+                          @for (st of classStudents(); track st._id) { <ion-select-option [value]="st._id">{{ studentLabel(st) }}</ion-select-option> }
+                        </ion-select>
+                      } @else { <div class="warn small"><ion-icon name="alert-circle-outline" /><span>No students in this class.</span></div> }
+                    }
+                  }
+                }
+              }
+              @case ('time') {
+                <ion-input class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked" type="time"
+                  [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" [class.bad]="!!errors()[f.key]" />
               }
               @case ('lines') {
                 <div class="lines">
@@ -142,6 +197,14 @@ import { FamilyService } from '../../core/family.service';
     .row { background: #fff; border: 1px solid var(--tq-border); border-radius: 12px; padding: 6px 10px 2px; margin-bottom: 10px; }
     .rh { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: var(--tq-muted); }
     .addrow { --border-radius: 10px; }
+    .seg-label { font-size: 13px; font-weight: 650; color: #334155; margin: 2px 2px 8px; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .seg button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--tq-border);
+      background: #fff; font: inherit; font-weight: 650; font-size: 14.5px; color: #475569; }
+    .seg button.on { border-color: var(--tq-blue); background: #eef3ff; color: var(--tq-blue); }
+    .seg ion-icon { font-size: 18px; }
+    .locked { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; margin-bottom: 14px; border-radius: 12px; background: #f4f7fc; border: 1px solid var(--tq-border); }
+    .locked span { font-size: 12px; color: var(--tq-muted); } .locked b { font-size: 15px; }
     .ferr { display: flex; gap: 6px; align-items: flex-start; margin: -8px 2px 12px; font-size: 12.5px; font-weight: 600; color: #dc2626; line-height: 1.35; }
     .ferr ion-icon { font-size: 15px; flex: 0 0 15px; margin-top: 1px; }
     .ferr.sub { margin-top: -6px; }
@@ -176,13 +239,53 @@ export class ModuleFormPage {
     .filter((f) => !(this.parentLeave && (f.key === 'applicantType' || f.key === 'applicantId')));
   protected childId = '';
   protected refs = signal<Partial<Record<RefSource, any[]>>>({});
+  /** Leave form ("Leave for"): students of the chosen class. null = loading. */
+  protected classStudents = signal<any[] | null>(null);
+  private formTick = signal(0); // bumps when the year / class changes so the lists below update
+  protected yearClasses = computed(() => {
+    this.formTick();
+    const y = this.model['academicYearId'];
+    return (this.refs()['classes'] || []).filter((c: any) => !y || !c.academicYearId || String(c.academicYearId) === String(y));
+  });
+  protected teacherLabel = (t: any) => REF_SOURCES.teachers.label(t);
+  protected studentLabel = (st: any) => REF_SOURCES.students.label(st);
+  protected clsLabel = (c: any) => REF_SOURCES.classes.label(c);
+
+  setApplicantType(t: 'STUDENT' | 'STAFF') {
+    this.model = { ...this.model, applicantType: t, applicantId: '', classId: '', academicYearId: '' };
+    if (t === 'STUDENT') {
+      const cur = (this.refs()['academic-years'] || []).find((y: any) => y.isCurrent);
+      if (cur) this.model['academicYearId'] = cur._id; // current year pre-selected
+    }
+    this.classStudents.set(null);
+    this.clearErr('applicantId');
+    this.formTick.update((v) => v + 1);
+  }
+  pickYear() {
+    this.model = { ...this.model, classId: '', applicantId: '' };
+    this.formTick.update((v) => v + 1);
+  }
+  async pickClass() {
+    this.model = { ...this.model, applicantId: '' };
+    this.classStudents.set(null);
+    const classId = this.model['classId'];
+    if (!classId) return;
+    try {
+      const r = await this.api.get('/school/students', { classId, limit: 100 });
+      if (this.model['classId'] === classId) this.classStudents.set((r.data.items || []).filter((x: any) => x.status !== 'ALUMNI'));
+    } catch {
+      this.classStudents.set([]);
+    }
+  }
   protected refLabel = (f: Field, o: any) => REF_SOURCES[f.ref!].label(o);
   protected refEmpty = (f: Field) => REF_SOURCES[f.ref!].empty;
 
   constructor() {
     // Load every pick-list this form needs (shown instantly from cache when available).
     const refFields = this.fields.flatMap((f) => (f.type === 'lines' ? f.sub || [] : [f])).filter((f) => f.type === 'ref');
-    for (const src of new Set(refFields.map((f) => f.ref!))) {
+    const sources = new Set<RefSource>(refFields.map((f) => f.ref!));
+    if (this.fields.some((f) => f.type === 'applicant') && !this.editId) ['teachers', 'academic-years', 'classes'].forEach((x) => sources.add(x as RefSource));
+    for (const src of sources) {
       const q = { limit: 100 };
       const cached = this.api.peek(REF_SOURCES[src].path, q);
       if (cached) this.refs.update((r) => ({ ...r, [src]: cached.data.items }));
@@ -209,11 +312,13 @@ export class ModuleFormPage {
     try {
       const r = await this.api.get(`/school/${this.mod!.path}/${this.editId}`);
       const it = r.data.item || {};
-      const val = (f: Field, v: any) => (v === null || v === undefined ? (f.type === 'checkbox' ? false : '') : f.type === 'date' && typeof v === 'string' ? v.slice(0, 10) : f.type === 'ref' && typeof v === 'object' ? v._id : v);
+      const val = (f: Field, v: any) => (v === null || v === undefined ? (f.type === 'checkbox' ? false : '') : f.type === 'date' && typeof v === 'string' ? v.slice(0, 10)
+        : f.type === 'time' ? normalizeTime(v) || '' : f.type === 'ref' && typeof v === 'object' ? v._id : v);
       for (const f of this.fields) {
         if (f.type === 'lines') this.model[f.key] = (it[f.key] || []).map((row: any) => Object.fromEntries((f.sub || []).map((c) => [c.key, val(c, row[c.key])])));
         else this.model[f.key] = val(f, it[f.key]);
       }
+      if (this.fields.some((f) => f.type === 'applicant')) Object.assign(this.model, { applicantType: it.applicantType, applicantName: it.applicantName });
       this.model = { ...this.model };
       if (this.mod?.key === 'students') this.loadRolls();
     } catch (e) {
@@ -293,6 +398,14 @@ export class ModuleFormPage {
         continue;
       }
       if (f.type === 'checkbox') continue;
+      if (f.type === 'applicant') {
+        if (this.editId) continue;
+        const t = this.model['applicantType'];
+        const m = !t ? 'Choose Student or Staff.' : t === 'STAFF' ? (!this.model['applicantId'] ? 'Choose the staff member.' : '')
+          : !this.model['academicYearId'] ? 'Choose the academic year.' : !this.model['classId'] ? 'Choose the class.' : !this.model['applicantId'] ? 'Choose the student.' : '';
+        if (m) errs[f.key] = m;
+        continue;
+      }
       const m = checkField(f, this.model[f.key], this.model, this.fields);
       if (m) errs[f.key] = m;
     }
@@ -336,6 +449,14 @@ export class ModuleFormPage {
     if (this.parentLeave) Object.assign(body, { applicantType: 'STUDENT', applicantId: this.childId });
     for (const f of this.fields) {
       const v = this.model[f.key];
+      if (f.type === 'applicant') {
+        if (!this.editId) Object.assign(body, { applicantType: this.model['applicantType'], applicantId: v });
+        continue;
+      }
+      if (f.type === 'time' && v) {
+        body[f.key] = normalizeTime(v);
+        continue;
+      }
       if (f.type === 'lines') {
         body[f.key] = (v || []).map((row: any) =>
           Object.fromEntries((f.sub || []).filter((c) => row[c.key] !== undefined && row[c.key] !== '').map((c) => [c.key, c.type === 'number' ? Number(row[c.key]) : row[c.key]])));

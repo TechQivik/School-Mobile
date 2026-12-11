@@ -3,7 +3,7 @@ import type { Role } from './auth.service';
 // One entry = one working screen (list, search, details, create, delete) against /school/<path>.
 // moduleKey / readRoles / writeRoles mirror the backend (src/routes/school-modules.routes.js),
 // so the app only shows what the server will actually allow.
-export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'ref' | 'lines';
+export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'time' | 'select' | 'checkbox' | 'ref' | 'lines' | 'applicant';
 /** 'ref' fields are picked from a list instead of typing a database ID. */
 export type RefSource = 'classes' | 'students' | 'academic-years' | 'subjects' | 'teachers';
 export interface Field {
@@ -24,7 +24,7 @@ export interface Field {
 export type Rule = string;
 export type PermAction = 'view' | 'create' | 'edit' | 'delete';
 /** Extra buttons on a record (approve leave, record payment …), handled by the details screen. */
-export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay';
+export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay' | 'pdf';
 export interface SchoolModule {
   key: string;
   title: string;
@@ -58,6 +58,36 @@ const lines = (key: string, label: string, sub: Field[]): Field => ({ key, label
 /** Adds checks (and an optional hint) to a field. */
 const R = (fl: Field, rules: Rule[], hint?: string): Field => ({ ...fl, rules, hint });
 
+/** "8.50", "8:5", "08:50", "8:50 PM" -> "08:50" / "20:50" (same as the server). null when not a time. */
+export function normalizeTime(v: any): string | null {
+  if (v === undefined || v === null || v === '') return '';
+  const m = String(v).trim().match(/^(\d{1,2})[.:](\d{1,2})\s*([AaPp][Mm])?$/);
+  if (!m) return null;
+  let h = +m[1];
+  const min = +m[2];
+  const ap = m[3]?.toLowerCase();
+  if (ap === 'pm' && h < 12) h += 12;
+  if (ap === 'am' && h === 12) h = 0;
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+/** 24h "14:05" -> "2:05 PM" for showing. */
+export function fmtTime(v: any): string {
+  const t = normalizeTime(v);
+  if (!t) return v ? String(v) : '—';
+  const [h, m] = t.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+/** Capital letter at the start of every word (as the server stores names). */
+export const capWords = (s: any) => String(s ?? '').replace(/(^|[\s(\-/])([a-z])/g, (_: string, p: string, c: string) => p + c.toUpperCase());
+/** "1B", "Grade 5 - A" – same class label as the website. */
+export function classLabel(c: any): string {
+  if (!c) return '—';
+  const name = capWords(c.name), sec = String(c.section || '').trim().toUpperCase();
+  if (!sec) return name;
+  return name.length <= 3 ? `${name}${sec}` : `${name} - ${sec}`;
+}
+
 const PHONE = /^(\+?91[\s-]?)?[6-9]\d{9}$/;
 /**
  * Checks one value. Returns a friendly message, or '' when it is fine.
@@ -76,14 +106,15 @@ export function checkField(f: Field, value: any, all: Record<string, any>, field
     if (name === 'code' && !/^[A-Za-z0-9/_-]{1,20}$/.test(v)) return 'Use only letters, numbers, - / _ (max 20).';
     if (name === 'past' && new Date(v) > new Date()) return 'This date cannot be in the future.';
     if (name === 'url' && !/^https?:\/\/\S+$/i.test(v)) return 'Link must start with https://';
-    if (name === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return 'Use 24-hour time like 09:30.';
+    if (name === 'time' && normalizeTime(v) === null) return 'Enter a time like 09:30 or 2:15 PM.';
     if (name === 'min0' && !(Number(v) >= 0)) return 'Must be 0 or more.';
     if (name === 'pos' && !(Number(v) > 0)) return 'Must be more than 0.';
     if (name === 'day17' && !(Number.isInteger(Number(v)) && +v >= 1 && +v <= 7)) return 'Day must be 1 (Monday) to 7 (Sunday).';
     if (name === 'period' && !(Number.isInteger(Number(v)) && +v >= 1 && +v <= 15)) return 'Period must be 1 to 15.';
     const other = arg ? all[arg] : undefined;
     const hasOther = other !== undefined && other !== null && String(other).trim() !== '';
-    if (name === 'after' && hasOther && !(String(v) > String(other))) return `Must be after ${label(arg).toLowerCase()}.`;
+    if (name === 'after' && hasOther && f.type === 'time' && !((normalizeTime(v) || '') > (normalizeTime(other) || ''))) return `Must be after ${label(arg).toLowerCase()}.`;
+    if (name === 'after' && hasOther && f.type !== 'time' && !(String(v) > String(other))) return `Must be after ${label(arg).toLowerCase()}.`;
     if (name === 'notBefore' && hasOther && String(v) < String(other)) return `Cannot be before ${label(arg).toLowerCase()}.`;
     if (name === 'lte' && hasOther && Number(v) > Number(other)) return `Cannot be more than ${label(arg).toLowerCase()}.`;
   }
@@ -92,11 +123,11 @@ export function checkField(f: Field, value: any, all: Record<string, any>, field
 
 /** Where each pick-list gets its options, and how an option is shown. */
 export const REF_SOURCES: Record<RefSource, { path: string; label: (x: any) => string; empty: string }> = {
-  classes: { path: '/school/classes', label: (c) => `${c.name}${c.section ? ' - ' + c.section : ''}`, empty: 'No classes yet. Add one in Classes first.' },
-  students: { path: '/school/students', label: (s) => `${s.name}${s.admissionNo ? ' (' + s.admissionNo + ')' : ''}`, empty: 'No students yet. Add one in Students first.' },
+  classes: { path: '/school/classes', label: (c) => classLabel(c), empty: 'No classes yet. Add one in Classes first.' },
+  students: { path: '/school/students', label: (s) => `${capWords(s.name)}${s.admissionNo ? ' (' + s.admissionNo + ')' : ''}`, empty: 'No students yet. Add one in Students first.' },
   'academic-years': { path: '/school/academic-years', label: (y) => `${y.name}${y.isCurrent ? ' (current)' : ''}`, empty: 'No academic years yet. Open Academic years in the menu and add one first (e.g. 2026-27).' },
-  subjects: { path: '/school/subjects', label: (x) => `${x.name}${x.code ? ' (' + x.code + ')' : ''}`, empty: 'No subjects yet. Add one in Subjects first.' },
-  teachers: { path: '/school/teachers', label: (t) => `${t.name}${t.staffId ? ' (' + t.staffId + ')' : ''}`, empty: 'No teachers yet. Add one in Teachers first.' },
+  subjects: { path: '/school/subjects', label: (x) => `${capWords(x.name)}${x.code ? ' (' + x.code + ')' : ''}`, empty: 'No subjects yet. Add one in Subjects first.' },
+  teachers: { path: '/school/teachers', label: (t) => `${capWords(t.name)}${t.staffId ? ' (' + t.staffId + ')' : ''}`, empty: 'No teachers yet. Add one in Teachers first.' },
 };
 /** Record fields that point to another record, so screens can show a name instead of an ID. */
 export const REF_KEYS: Record<string, RefSource> = {
@@ -114,11 +145,12 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     titleField: 'title', subtitleFields: ['notes', 'date'],
     fields: [ref('classId', 'Class', 'classes', true), req('title', 'Title'), f('date', 'Date', 'date'), f('notes', 'Notes', 'textarea')] },
   { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ALL, writeRoles: ['SCHOOL_ADMIN', 'TEACHER', 'PARENT'], editRoles: STAFF, actions: ['decide-leave'],
-    titleField: 'reason', subtitleFields: ['fromDate', 'toDate', 'applicantType'], badgeField: 'status',
-    fields: [req('applicantType', 'Applicant', 'select', ['STUDENT', 'STAFF']), req('applicantId', 'Student / staff ID'), req('fromDate', 'From date', 'date'), R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), req('reason', 'Reason', 'textarea')] },
+    titleField: 'applicantName', subtitleFields: ['applicantType', 'fromDate', 'toDate', 'reason'], badgeField: 'status',
+    // "Leave for": Student (academic year -> class -> student) or Staff (teacher list) – the server fills in the name, class and year
+    fields: [{ key: 'applicantId', label: 'Leave for', type: 'applicant', required: true }, req('fromDate', 'From date', 'date'), R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), req('reason', 'Reason', 'textarea')] },
   { key: 'timetable', title: 'Timetable', icon: 'time-outline', path: 'timetable', moduleKey: 'TIMETABLE', readRoles: ALL, writeRoles: ADMIN,
-    titleField: 'startTime', subtitleFields: ['day', 'period', 'endTime'],
-    fields: [ref('classId', 'Class', 'classes', true), R(req('day', 'Day (1 = Monday … 7)', 'number'), ['day17']), R(req('period', 'Period', 'number'), ['period'], 'Each class can have only one subject per period.'), R(f('startTime', 'Start (09:00)'), ['time']), R(f('endTime', 'End (09:45)'), ['time', 'after:startTime']), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teachers')] },
+    titleField: 'subjectId', subtitleFields: ['classId', 'day', 'period', 'startTime', 'endTime'],
+    fields: [ref('classId', 'Class', 'classes', true), R(req('day', 'Day (1 = Monday … 7)', 'number'), ['day17']), R(req('period', 'Period', 'number'), ['period'], 'Each class can have only one subject per period.'), R(f('startTime', 'Start time', 'time'), ['time']), R(f('endTime', 'End time', 'time'), ['time', 'after:startTime']), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teachers')] },
   { key: 'exams', title: 'Examinations', icon: 'school-outline', path: 'exams', moduleKey: 'EXAMS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['term', 'startDate'], badgeField: 'published',
     fields: [req('name', 'Exam name'), ref('classId', 'Class', 'classes', true), f('term', 'Term'), f('startDate', 'Start', 'date'), R(f('endDate', 'End', 'date'), ['notBefore:startDate']),
@@ -127,7 +159,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'fee-invoices', title: 'Fees', icon: 'wallet-outline', path: 'fee-invoices', moduleKey: 'FEES', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['amount', 'dueDate'], badgeField: 'status',
     fields: [ref('studentId', 'Student', 'students', true), req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), R(f('discount', 'Discount (₹)', 'number'), ['min0', 'lte:amount']), f('dueDate', 'Due date', 'date')],
-    actions: ['pay'] },
+    actions: ['pdf', 'pay'] },
   { key: 'events', title: 'Events', icon: 'sparkles-outline', path: 'events', moduleKey: 'EVENTS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['date', 'description'],
     fields: [req('name', 'Event'), f('date', 'Date', 'date'), f('description', 'Description', 'textarea')] },
@@ -199,10 +231,16 @@ export const singular = (m?: SchoolModule) => (m ? ONE[m.key] || m.title.toLower
  */
 export function can(role: Role | undefined, perms: Record<string, string[]> | null, m: SchoolModule | undefined, action: PermAction): boolean {
   if (!role || !m) return false;
-  if (role === 'SCHOOL_ADMIN') return true;
-  const builtIn = action === 'view' ? m.readRoles : action === 'create' ? m.writeRoles : action === 'edit' ? m.editRoles || m.writeRoles : (['SCHOOL_ADMIN'] as Role[]);
-  if (role === 'TEACHER' && perms && Array.isArray(perms[m.moduleKey])) return perms[m.moduleKey].includes(action);
-  return builtIn.includes(role);
+  const roles = action === 'view' ? m.readRoles : action === 'create' ? m.writeRoles : action === 'edit' ? m.editRoles || m.writeRoles : (['SCHOOL_ADMIN'] as Role[]);
+  const builtIn = role === 'SCHOOL_ADMIN' || roles.includes(role);
+  // Settings sent by the server in /school/tenant (same rules as the website):
+  //  School Admin – full access unless the Super Admin narrowed it for this school
+  //  Teacher      – the School Admin's Teacher setting, or this teacher's own access for the current year
+  //  Parent       – can only be narrowed by the School Admin (never more than "own child")
+  const p = perms && Array.isArray(perms[m.moduleKey]) ? perms[m.moduleKey] : null;
+  if (!p) return builtIn;
+  if (role === 'TEACHER' || role === 'SCHOOL_ADMIN') return p.includes(action);
+  return builtIn && p.includes(action);
 }
 
 export function visibleModules(role: Role | undefined, entitled: Set<string>, perms: Record<string, string[]> | null = null): SchoolModule[] {
@@ -214,7 +252,7 @@ const LABELS: Record<string, string> = {
   dueDate: 'Due', fromDate: 'From', toDate: 'To', startDate: 'Starts', endDate: 'Ends', date: 'Date', scheduledAt: 'When',
   issuedOn: 'Issued', admissionNo: 'Adm. no', rollNo: 'Roll', staffId: 'Staff ID', vehicleNo: 'Vehicle', driverName: 'Driver',
   driverPhone: 'Phone', applicantType: 'For', appliedClass: 'Class', serialNo: 'Serial', amount: '₹', day: 'Day', period: 'Period',
-  endTime: 'Until', capacity: 'Capacity', code: 'Code', maxMarks: 'Max marks', classTeacherId: 'Class teacher', subjectId: 'Subject', classId: 'Class', studentId: 'Student', academicYearId: 'Academic year',
+  endTime: 'Until', capacity: 'Capacity', applicantName: 'Name', code: 'Code', maxMarks: 'Max marks', classTeacherId: 'Class teacher', subjectId: 'Subject', classId: 'Class', studentId: 'Student', academicYearId: 'Academic year',
   allowances: 'Allowances ₹', deductions: 'Deductions ₹', receiptNo: 'Receipt', quantity: 'Qty', net: 'Net ₹', basic: 'Basic ₹', lopDays: 'LOP days', teacherId: 'Teacher', section: 'Section', board: 'Board', category: 'Category',
 };
 const isIsoDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);
@@ -228,11 +266,40 @@ export function formatValue(v: unknown): string {
   return String(v);
 }
 
-export function subtitle(m: SchoolModule, item: any): string {
+const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** One value, ready to show: names instead of ids, 12-hour times, weekday names, Student / Staff … */
+export function showField(key: string, v: any, names: Record<string, string> = {}): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (REF_KEYS[key]) return names[String(v)] || (key === 'classId' || key === 'studentId' ? '…' : formatValue(v));
+  if (key === 'startTime' || key === 'endTime') return fmtTime(v);
+  if (key === 'day' && Number(v) >= 1 && Number(v) <= 7) return DAYS[Number(v)];
+  if (key === 'applicantType') return v === 'STAFF' ? 'Staff' : v === 'STUDENT' ? 'Student' : String(v);
+  if (key === 'applicantName' || key === 'name') return capWords(v);
+  return formatValue(v);
+}
+
+/** Main line of a record in lists / details (with sensible fallbacks). */
+export function recordTitle(m: SchoolModule, item: any, names: Record<string, string> = {}): string {
+  const v = item?.[m.titleField];
+  if (v !== undefined && v !== null && v !== '') return showField(m.titleField, v, names);
+  if (m.key === 'leaves') return item?.reason ? capWords(item.reason) : 'Leave request';
+  if (m.key === 'timetable') return item?.period ? `Period ${item.period}` : 'Period';
+  return '—';
+}
+
+export function subtitle(m: SchoolModule, item: any, names: Record<string, string> = {}): string {
   return m.subtitleFields
-    .filter((k) => item[k] !== undefined && item[k] !== null && item[k] !== '')
-    .map((k) => (k === 'body' || k === 'description' || k === 'notes' ? formatValue(item[k]) : `${LABELS[k] || k}: ${formatValue(item[k])}`))
+    .filter((k) => item[k] !== undefined && item[k] !== null && item[k] !== '' && k !== m.titleField)
+    .map((k) => (k === 'body' || k === 'description' || k === 'notes' || k === 'reason' || k === 'applicantType' || k === 'day' || k === 'classId'
+      ? showField(k, item[k], names) : `${LABELS[k] || k}: ${showField(k, item[k], names)}`))
     .join(' · ');
+}
+
+/** The pick-lists a module's list / details need names from. */
+export function refSourcesOf(m: SchoolModule): RefSource[] {
+  const keys = [m.titleField, ...m.subtitleFields, ...m.fields.map((f) => f.key), ...m.fields.flatMap((f) => (f.sub || []).map((c) => c.key))];
+  return [...new Set(keys.filter((k) => REF_KEYS[k]).map((k) => REF_KEYS[k]))];
 }
 
 export function labelFor(m: SchoolModule, key: string): string {

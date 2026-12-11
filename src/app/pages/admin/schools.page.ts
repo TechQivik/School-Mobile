@@ -116,6 +116,16 @@ export class SchoolsPage {
         await this.api.patch(`/schools/${s._id}`, v);
         await this.ui.toast('School updated', 'success');
       } else if (a === 'plan') {
+        // A school can have only one active plan (same rule as the website): offer to cancel the running one first.
+        const subs = (await this.api.get('/subscriptions', { status: 'ACTIVE' })).data.items || [];
+        const running = subs.find((x: any) => String(x.schoolId?._id || x.schoolId) === String(s._id) && new Date(x.endDate) >= new Date());
+        if (running) {
+          const till = new Date(running.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+          const go = await this.ui.confirm('This school already has a plan',
+            `${s.name} has an active ${running.planId?.name || ''} plan, valid till ${till}. To assign a new plan, the current one must be cancelled first. Cancel it now?`, 'Cancel current plan');
+          if (!go) return;
+          await this.api.post(`/subscriptions/${running._id}/cancel`, { reason: 'Replaced by a new plan' });
+        }
         const plans = ((await this.api.get('/plans')).data.items || []).filter((p: any) => p.isActive !== false);
         if (!plans.length) return this.ui.toast('Create an active plan first', 'danger');
         const planId = await this.ui.choose('Choose a plan', plans.map((p: any) => ({ text: `${p.name} · ₹${p.price} / ${String(p.billingCycle || '').toLowerCase()}`, value: p._id })));

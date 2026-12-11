@@ -27,6 +27,11 @@ export class AuthService {
   readonly permissions = signal<Record<string, string[]> | null>(null);
   /** Subscription end date of the school (from /school/tenant). */
   readonly planEnds = signal<string | null>(null);
+  /** Modules this login may open: in the school's plan AND "View" allowed by the role settings. */
+  readonly viewable = computed(() => {
+    const perms = this.permissions();
+    return new Set([...this.modules()].filter((m) => !perms || !Array.isArray(perms[m]) || perms[m].includes('view')));
+  });
   /** Message to show on the login screen after the server ended the session (school suspended, maintenance…). */
   readonly notice = signal('');
   readonly isSuperAdmin = computed(() => this.user()?.role === 'SUPER_ADMIN');

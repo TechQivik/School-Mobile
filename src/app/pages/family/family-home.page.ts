@@ -213,7 +213,7 @@ export class FamilyHomePage {
   protected firstName = computed(() => this.first(this.auth.user()?.name || ''));
   protected myInitials = computed(() => initials(this.auth.user()?.name));
   protected child = computed(() => this.family.selected());
-  private mods = computed(() => this.auth.modules());
+  private mods = computed(() => this.auth.viewable()); // plan + Parent setting from the School Admin
 
   protected brief = signal('');
   protected briefBusy = signal(false);

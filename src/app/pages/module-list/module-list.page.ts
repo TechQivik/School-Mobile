@@ -5,9 +5,10 @@ import {
   IonRefresher, IonRefresherContent, IonSearchbar, IonSkeletonText, IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
+import { NamesService } from '../../core/names.service';
 import { UiService } from '../../core/ui.service';
 import { AuthService } from '../../core/auth.service';
-import { can, findModule, formatValue, subtitle } from '../../core/modules';
+import { can, findModule, recordTitle, refSourcesOf, formatValue, subtitle } from '../../core/modules';
 import { chipClass, initials, tint } from '../../core/format';
 
 @Component({
@@ -51,7 +52,7 @@ import { chipClass, initials, tint } from '../../core/format';
             <a class="row tq-card" [routerLink]="['/m', mod!.key, it._id]">
               <div class="tq-avatar" [style.background]="tintOf(it).bg" [style.color]="tintOf(it).fg">{{ ini(it) }}</div>
               <div class="grow">
-                <div class="title">{{ fmt(it[mod!.titleField]) }}</div>
+                <div class="title">{{ title(it) }}</div>
                 @if (sub(it)) { <div class="subt">{{ sub(it) }}</div> }
               </div>
               @if (mod!.badgeField && it[mod!.badgeField] !== undefined) {
@@ -93,6 +94,11 @@ export class ModuleListPage {
   private auth = inject(AuthService);
   private ui = inject(UiService);
   protected mod = findModule(inject(ActivatedRoute).snapshot.paramMap.get('key'));
+  protected namesSvc = inject(NamesService);
+  /** Record title with names instead of ids (class, subject …). */
+  protected title(it: any) {
+    return this.mod ? recordTitle(this.mod, it, this.namesSvc.names()) : '';
+  }
   /** Parents / students see the bottom tab bar on the Notices tab. */
   protected familyTabs = computed(() => this.mod?.key === 'notifications' && ['PARENT', 'STUDENT'].includes(this.auth.user()?.role || ''));
 
@@ -113,17 +119,21 @@ export class ModuleListPage {
   protected chip = chipClass;
 
   ionViewWillEnter() {
+    if (this.mod) {
+      this.namesSvc.refresh(); // names may have changed since last visit
+      this.namesSvc.ensure(refSourcesOf(this.mod));
+    }
     this.load(true);
   }
 
   protected sub(it: any) {
-    return this.mod ? subtitle(this.mod, it) : '';
+    return this.mod ? subtitle(this.mod, it, this.namesSvc.names()) : '';
   }
   protected ini(it: any) {
-    return initials(String(it[this.mod!.titleField] ?? this.mod!.title));
+    return initials(this.title(it));
   }
   protected tintOf(it: any) {
-    return tint(String(it[this.mod!.titleField] ?? it._id));
+    return tint(this.title(it));
   }
 
   async load(reset: boolean) {

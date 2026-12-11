@@ -8,7 +8,9 @@ import { ApiService } from '../../core/api.service';
 import { AiService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
-import { REF_KEYS, REF_SOURCES, RecordAction, can, findModule, formatValue, labelFor } from '../../core/modules';
+import { REF_KEYS, REF_SOURCES, RecordAction, can, findModule, formatValue, labelFor, recordTitle, refSourcesOf, showField } from '../../core/modules';
+import { NamesService } from '../../core/names.service';
+import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 
 const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy']);
@@ -42,7 +44,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
           <section class="head tq-card">
             <div class="tq-avatar big" [style.background]="tone().bg" [style.color]="tone().fg">{{ ini() }}</div>
             <div class="grow">
-              <h2>{{ fmt(item()[mod!.titleField]) }}</h2>
+              <h2>{{ titleText() }}</h2>
               <div class="meta">Added {{ fmt(item().createdAt) }}</div>
             </div>
             @if (mod!.badgeField && item()[mod!.badgeField] !== undefined) {
@@ -163,13 +165,17 @@ export class ModuleDetailPage {
     && !(this.mod?.key === 'exams' && this.item()?.published));
   protected acting = signal(false);
   /** Names for linked records (class, student, subject, teacher, academic year) instead of raw IDs. */
-  private names = signal<Record<string, string>>({});
+  private namesSvc = inject(NamesService);
+  private files = inject(FilesService);
+  private names = computed(() => this.namesSvc.names());
   /** Extra actions for this record, mirroring the website (School Admin only on the server). */
   protected extra = computed(() => {
     const it = this.item(), m = this.mod, admin = this.role() === 'SCHOOL_ADMIN';
-    if (!it || !m || !admin) return [] as { key: RecordAction; label: string; icon: string; primary?: boolean }[];
     const out: { key: RecordAction; label: string; icon: string; primary?: boolean }[] = [];
+    if (!it || !m) return out;
     const has = (a: RecordAction) => m.actions?.includes(a);
+    if (has('pdf')) out.push({ key: 'pdf', label: 'Download invoice (PDF)', icon: 'download-outline' });
+    if (!admin) return out;
     if (has('enroll') && it.status === 'APPROVED') out.push({ key: 'enroll', label: 'Enroll as student', icon: 'person-add-outline', primary: true });
     if (has('publish') && !it.published) out.push({ key: 'publish', label: 'Publish results', icon: 'megaphone-outline', primary: true });
     if (has('generate')) out.push({ key: 'generate', label: 'Generate invoices', icon: 'receipt-outline', primary: true });
@@ -192,8 +198,9 @@ export class ModuleDetailPage {
     const signed = new Set((it.signatures || []).map((x: any) => String(x.studentId)));
     return this.family.children().some((c) => signed.has(String(c._id)));
   });
-  protected ini = computed(() => initials(String(this.item()?.[this.mod!.titleField] ?? '')));
-  protected tone = computed(() => tint(String(this.item()?.[this.mod!.titleField] ?? '')));
+  protected titleText = computed(() => (this.item() && this.mod ? recordTitle(this.mod, this.item(), this.names()) : ''));
+  protected ini = computed(() => initials(this.titleText()));
+  protected tone = computed(() => tint(this.titleText()));
 
   protected keys = computed(() => {
     const it = this.item();
@@ -210,7 +217,7 @@ export class ModuleDetailPage {
       const c = this.family.children().find((x) => String(x.classId) === String(v) && x.className);
       if (c) return c.className!;
     }
-    if (REF_KEYS[k] && v && this.names()[String(v)]) return this.names()[String(v)];
+    if (REF_KEYS[k] || k === 'startTime' || k === 'endTime' || k === 'day' || k === 'applicantType' || k === 'applicantName') return showField(k, v, this.names());
     if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}`).join('\n') : '—';
     return this.fmt(v);
   }
@@ -226,21 +233,8 @@ export class ModuleDetailPage {
 
   /** Staff only: look up the names of linked records (lists are cached, so this is quick). */
   private async loadNames() {
-    if (this.family.isFamily()) return;
-    const it = this.item();
-    if (!it) return;
-    const keys = new Set<string>(Object.keys(it).filter((k) => REF_KEYS[k] && it[k]));
-    for (const f of this.mod?.fields || []) if (f.type === 'lines') for (const c of f.sub || []) if (REF_KEYS[c.key]) keys.add(c.key);
-    const sources = new Set([...keys].map((k) => REF_KEYS[k]));
-    await Promise.all([...sources].map(async (src) => {
-      const def = REF_SOURCES[src];
-      try {
-        const r = this.api.peek(def.path, { limit: 100 }) || (await this.api.get(def.path, { limit: 100 }));
-        const add: Record<string, string> = {};
-        for (const x of r.data.items || []) add[String(x._id)] = def.label(x);
-        this.names.update((n) => ({ ...n, ...add }));
-      } catch { /* no access: keep the id */ }
-    }));
+    if (this.family.isFamily() || !this.mod) return;
+    await this.namesSvc.ensure(refSourcesOf(this.mod));
   }
 
   protected label(k: string) {
@@ -286,6 +280,18 @@ export class ModuleDetailPage {
 
   async runAction(key: RecordAction) {
     const it = this.item();
+    if (key === 'pdf') {
+      this.acting.set(true);
+      try {
+        const name = await this.files.downloadAndOpen(`/school/fee-invoices/${this.id}/pdf`, 'invoice.pdf', it?.title || 'Invoice');
+        await this.ui.toast(`Saved ${name}`, 'success');
+      } catch (e) {
+        this.ui.error(e);
+      } finally {
+        this.acting.set(false);
+      }
+      return;
+    }
     let req: Promise<any> | null = null;
     if (key === 'enroll') {
       const classes = this.api.peek(REF_SOURCES.classes.path, { limit: 100 }) || (await this.api.get(REF_SOURCES.classes.path, { limit: 100 }).catch(() => null));
@@ -320,7 +326,7 @@ export class ModuleDetailPage {
     this.acting.set(true);
     try {
       const r = await req;
-      const msg = key === 'pay' && r?.data?.receiptNo ? `Payment recorded. Receipt ${r.data.receiptNo}` : r?.message || ({ enroll: 'Student enrolled', publish: 'Results published', generate: 'Invoices generated', pay: 'Payment recorded', 'decide-leave': 'Done' } as const)[key];
+      const msg = key === 'pay' && r?.data?.receiptNo ? `Payment recorded. Receipt ${r.data.receiptNo}` : r?.message || ({ enroll: 'Student enrolled', publish: 'Results published', generate: 'Invoices generated', pay: 'Payment recorded', 'decide-leave': 'Done', pdf: 'Saved' } as Record<string, string>)[key];
       await this.ui.toast(msg, 'success');
       this.load();
     } catch (e) {

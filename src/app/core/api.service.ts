@@ -53,6 +53,25 @@ export class ApiService {
     else await Preferences.remove({ key: TOKEN_KEY });
   }
 
+  /** Downloads a file (e.g. invoice PDF) with the signed-in session. Returns the data and the server's file name. */
+  async download(path: string, fallbackName = 'download'): Promise<{ blob: Blob; name: string }> {
+    await this.loadToken();
+    const headers: Record<string, string> = { 'X-Client': 'mobile' };
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    let res: Response;
+    try {
+      res = await fetch(API_URL + path, { headers, credentials: 'include' });
+    } catch {
+      throw new ApiError('No internet connection. Please check and try again.', 0);
+    }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new ApiError(j.message || 'Download failed. Please try again.', res.status);
+    }
+    const name = (res.headers.get('content-disposition') || '').match(/filename="?([^";]+)"?/)?.[1] || fallbackName;
+    return { blob: await res.blob(), name };
+  }
+
   async request<T = any>(path: string, opts: { method?: string; body?: unknown; query?: Record<string, any> } = {}): Promise<T> {
     await this.loadToken();
     const url = new URL(API_URL + path);

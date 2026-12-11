@@ -219,3 +219,6 @@ ion-router-outlet.with-tabs { bottom: calc(64px + env(safe-area-inset-bottom)); 
   app-tab-bar.tabs { display: none !important; }
   ion-router-outlet.with-tabs { bottom: 0; }
 }
+
+app-tab-bar.tabs { transition: transform 0.2s ease, opacity 0.2s ease; }
+app-tab-bar.tabs.hide { transform: translateY(110%); opacity: 0; pointer-events: none; }

@@ -16,11 +16,12 @@ import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
       </div>
 
       <div class="wrap">
+        <div class="hero">
+          <div class="badge"><img src="brand/logo-tq.png" [alt]="appName + ' logo'" /></div>
+          <div class="appname">{{ appName }}</div>
+          <div class="appsub">School management · Parents · Teachers</div>
+        </div>
         <div class="card">
-          <img class="logo" src="brand/logo-techqivik.png" [alt]="company + ' logo'" />
-          <div class="product">
-            <span class="dot"></span>{{ appName }}
-          </div>
 
           <h1>Welcome back</h1>
           <p class="sub">Sign in with the email and password provided by your school or administrator.</p>
@@ -52,6 +53,8 @@ import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
         </div>
 
         <footer>
+          <div class="madeby">A product of</div>
+          <img class="wordmark" src="brand/logo-techqivik.png" [alt]="company + ' logo'" />
           <div>© {{ year }} {{ company }} · {{ tagline }}</div>
           <div class="ver">Version {{ version }}</div>
         </footer>
@@ -71,7 +74,15 @@ import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
       padding: calc(28px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom)); }
     .card { width: 100%; max-width: 420px; background: #fff; border-radius: 24px; padding: 28px 22px 22px;
       box-shadow: 0 24px 60px rgba(11, 23, 64, 0.18); border: 1px solid rgba(230, 233, 242, 0.8); }
-    .logo { display: block; width: 72%; max-width: 250px; margin: 0 auto; }
+    .hero { display: flex; flex-direction: column; align-items: center; margin-bottom: 18px; color: #fff; text-align: center; }
+    .badge { width: 104px; height: 104px; border-radius: 30px; background: radial-gradient(circle at 50% 40%, #ffffff 0%, #e9f0ff 100%); display: grid; place-items: center;
+      box-shadow: 0 18px 40px rgba(3, 15, 60, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.7); animation: pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+    .badge img { width: 84px; height: auto; }
+    @keyframes pop { from { transform: scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
+    .appname { margin-top: 14px; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+    .appsub { margin-top: 2px; font-size: 13px; opacity: 0.85; }
+    .madeby { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #94a3b8; margin-bottom: 6px; }
+    .wordmark { display: block; width: 150px; height: auto; margin: 0 auto 10px; opacity: 0.95; }
     .product { margin: 12px auto 0; width: fit-content; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
       background: #eef3ff; color: var(--tq-blue); font-size: 12px; font-weight: 650; letter-spacing: 0.3px; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tq-green); box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }

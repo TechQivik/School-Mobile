@@ -12,7 +12,8 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
   imports: [RouterLink, IonIcon],
   template: `
     @if (d(); as d) {
-      <!-- plan -->
+      <!-- plan (School Admin only) -->
+      @if (admin()) {
       <a class="plan tq-card" routerLink="/school-settings">
         <div class="pi"><ion-icon name="shield-checkmark-outline" /></div>
         <div class="grow">
@@ -25,6 +26,7 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
         </div>
         @if ((d.subscription?.daysLeft ?? 99) <= 15) { <span class="tq-chip warn">Renew soon</span> }
       </a>
+      }
 
       <!-- KPIs -->
       <div class="kpis">
@@ -148,6 +150,7 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
 })
 export class SchoolDashComponent {
   readonly d = input<any>(null);
+  readonly admin = input(true);
   protected fmt = formatValue;
   protected inr = inr;
   protected pct = (a: number, b: number) => (b ? Math.min(100, (a / b) * 100) : 0);

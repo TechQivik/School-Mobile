@@ -59,8 +59,8 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           }
         }
 
-        @if (isAdmin()) {
-          @if (dash()) { <app-school-dash [d]="dash()" /> }
+        @if (hasDash()) {
+          @if (dash()) { <app-school-dash [d]="dash()" [admin]="isAdmin()" /> }
           @else if (dashErr()) { <div class="tq-card dErr">{{ dashErr() }}</div> }
           @else { <div class="tq-card dErr"><ion-skeleton-text animated style="width: 70%" /></div> }
         } @else if (stats().length) {
@@ -183,6 +183,8 @@ export class HomePage {
 
   protected stats = signal<Stat[]>([]);
   protected isAdmin = computed(() => this.auth.user()?.role === 'SCHOOL_ADMIN');
+  /** School Admin and teachers get the live dashboard (teachers only see blocks their access allows). */
+  protected hasDash = computed(() => ['SCHOOL_ADMIN', 'TEACHER'].includes(this.auth.user()?.role || ''));
   protected dash = signal<any>(null);
   protected dashErr = signal('');
   protected notices = signal<any[]>([]);
@@ -214,7 +216,7 @@ export class HomePage {
   }
 
   async loadDashboard() {
-    if (this.isAdmin()) {
+    if (this.hasDash()) {
       await this.loadAdminDash();
       if (this.hasNotices()) this.api.get('/school/notifications', { limit: 3 }).then((r) => this.notices.set(r.data.items)).catch(() => this.notices.set([]));
       return;

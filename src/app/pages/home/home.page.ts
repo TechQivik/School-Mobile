@@ -9,6 +9,7 @@ import { findModule, formatValue, visibleModules } from '../../core/modules';
 import { greeting, initials, roleLabel, tint, todayLabel } from '../../core/format';
 import { FamilyService } from '../../core/family.service';
 import { SchoolDashComponent } from '../school/school-dash.component';
+import { SchoolBriefComponent } from '../school/school-brief.component';
 import { adminLinks } from '../school/admin-links';
 
 interface Stat { label: string; value: number | null; icon: string; url: string; }
@@ -16,7 +17,7 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SchoolDashComponent, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
+  imports: [RouterLink, SchoolDashComponent, SchoolBriefComponent, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -59,6 +60,7 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           }
         }
 
+        @if (hasDash() && aiOn()) { <app-school-brief [admin]="isAdmin()" /> }
         @if (hasDash()) {
           @if (dash()) { <app-school-dash [d]="dash()" [admin]="isAdmin()" /> }
           @else if (dashErr()) { <div class="tq-card dErr">{{ dashErr() }}</div> }

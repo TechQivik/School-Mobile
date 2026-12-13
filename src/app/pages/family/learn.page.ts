@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
-import { AiService, RewardsService } from '../../core/ai.service';
+import { AiService, Leaderboard, RewardsService } from '../../core/ai.service';
+import { FamilyService } from '../../core/family.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 
@@ -43,6 +44,16 @@ const TIPS = [
           <a class="daily fx-up" routerLink="/learn/quiz" [queryParams]="{ mode: 'daily' }">
             <span class="de">🏆</span>
             <span class="dt"><b>Daily Challenge</b><small>{{ dailyDone() ? 'Done today ✓ · come back tomorrow for 2× points' : '5 mixed questions · 2× points today' }}</small></span>
+            <ion-icon name="chevron-forward-outline" />
+          </a>
+        }
+
+        @if (isFamily()) {
+          <a class="champ fx-card fx-up" routerLink="/learn/leaderboard">
+            <span class="ce">🏆</span>
+            <span class="ct"><b>Class champions</b>
+              <small>@if (board()?.me) { You are #{{ board()!.me!.rank }} of {{ board()!.players }} in {{ board()!.className }} this week } @else if (board()?.top?.length) { {{ board()!.top[0].name }} leads {{ board()!.className }} – play to join! } @else { Play any game to get on your class board }</small>
+            </span>
             <ion-icon name="chevron-forward-outline" />
           </a>
         }
@@ -119,6 +130,9 @@ const TIPS = [
     .daily .dt { flex: 1; display: flex; flex-direction: column; }
     .daily .dt b { font-size: 16px; } .daily .dt small { font-size: 12.5px; opacity: 0.92; }
     .daily ion-icon { font-size: 22px; }
+    .champ { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 13px 15px; text-decoration: none; color: var(--tq-text); }
+    .champ .ce { font-size: 30px; } .champ .ct { flex: 1; display: flex; flex-direction: column; } .champ .ct small { color: var(--tq-muted); font-size: 12.5px; }
+    .champ ion-icon { color: #94a3b8; font-size: 20px; }
     .tip { margin-top: 14px; padding: 14px; display: flex; gap: 12px; font-size: 13.5px; line-height: 1.45; }
     .tip > span { font-size: 26px; }
   `,
@@ -132,6 +146,9 @@ export class LearnPage {
   protected progress = computed(() => this.rewards.points() % 100);
   protected isStaff = computed(() => ['SCHOOL_ADMIN', 'TEACHER'].includes(this.auth.user()?.role || ''));
   protected dailyDone = signal(false);
+  private family = inject(FamilyService);
+  protected isFamily = computed(() => ['PARENT', 'STUDENT'].includes(this.auth.user()?.role || ''));
+  protected board = signal<Leaderboard | null>(null);
   protected tip = TIPS[new Date().getDate() % TIPS.length];
 
   protected aiGames: Game[] = [
@@ -154,6 +171,7 @@ export class LearnPage {
   ionViewWillEnter() {
     this.rewards.load();
     this.rewards.playedToday('daily').then((v) => this.dailyDone.set(v));
+    if (this.isFamily()) this.family.load().then(() => this.ai.leaderboard({ childId: this.family.selected()?._id })).then((b) => this.board.set(b)).catch(() => undefined);
   }
 
   locked() {

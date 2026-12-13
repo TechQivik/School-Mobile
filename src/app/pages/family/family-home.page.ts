@@ -80,6 +80,14 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
           </section>
         }
 
+        @if (ai.enabled() && child()) {
+          <a class="wk fx-card fx-up d1" routerLink="/weekly-report">
+            <span class="wi"><ion-icon name="stats-chart" /></span>
+            <span class="wt"><b>Weekly report</b><small>{{ first(child()!.name) }}’s week in one minute · English / தமிழ்</small></span>
+            <ion-icon name="chevron-forward-outline" />
+          </a>
+        }
+
         <!-- at a glance -->
         @if (glance().length) {
           <div class="fx-title">At a glance</div>
@@ -195,6 +203,10 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
     .nt small { font-size: 12.5px; color: var(--tq-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nwhen { font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
     .fx-title a { text-decoration: none; }
+    .wk { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 13px 15px; text-decoration: none; color: var(--tq-text); }
+    .wk .wi { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-size: 21px; color: #fff; background: linear-gradient(135deg,#0ea5e9,#7c3aed); }
+    .wk .wt { flex: 1; display: flex; flex-direction: column; } .wk .wt small { color: var(--tq-muted); font-size: 12.5px; }
+    .wk > ion-icon { color: #94a3b8; font-size: 20px; }
   `,
 })
 export class FamilyHomePage {

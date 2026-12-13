@@ -35,4 +35,4 @@ npx cap open android
 - Logos used in the app: `public/brand/logo-techqivik.png`, `public/brand/logo-tq.png`
 - Android icon & splash source images: `assets/` (icon-only.png, icon-foreground.png, icon-background.png, splash.png, splash-dark.png).
   Replace these files to change the app icon; the GitHub build regenerates all sizes.
-- Colours: `src/styles.scss` (`--tq-*` variables).
+- Colours: `src/styles.scss` (`--tq-*` variables)..

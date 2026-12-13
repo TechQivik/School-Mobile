@@ -138,7 +138,10 @@ export class AiChatPage {
     return this.auth.user()?.role === 'STUDENT' ? 'your' : c.name.split(' ')[0];
   });
   protected suggestions = computed(() => {
-    const n = this.auth.user()?.role === 'STUDENT' ? 'my' : `${this.childName()}’s`;
+    const role = this.auth.user()?.role;
+    if (role === 'SCHOOL_ADMIN') return ['Who is absent today?', 'Which students have overdue fees?', 'Who missed the last exam?', 'Which classes have not marked attendance?'];
+    if (role === 'TEACHER') return ['Who is absent in my class today?', 'Who scored below pass marks?', 'Which students were absent 3+ days this week?', 'Give me a 5-minute class starter on fractions'];
+    const n = role === 'STUDENT' ? 'my' : `${this.childName()}’s`;
     return [
       `What homework is due for ${n === 'my' ? 'me' : this.childName()}?`,
       `What is ${n} timetable today?`,

@@ -88,6 +88,14 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
           </a>
         }
 
+        @if (ai.enabled() && child()) {
+          <a class="wk fx-card fx-up d1" routerLink="/parent-tools">
+            <span class="wi" style="background:linear-gradient(135deg,#0ea5e9,#10b981)"><ion-icon name="sparkles" /></span>
+            <span class="wt"><b>Qivi helpers</b><small>Leave letter · exam study plan · message to teacher</small></span>
+            <ion-icon name="chevron-forward-outline" />
+          </a>
+        }
+
         <!-- at a glance -->
         @if (glance().length) {
           <div class="fx-title">At a glance</div>

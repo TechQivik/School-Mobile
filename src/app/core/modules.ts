@@ -181,7 +181,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'parents', title: 'Parents', icon: 'home-outline', path: 'parents', moduleKey: 'PARENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['phone', 'email'],
     fields: [req('name', 'Name'), R(req('phone', 'Phone'), ['phone']), R(f('email', 'Email'), ['email']), f('occupation', 'Occupation')] },
-  { key: 'classes', title: 'Classes', icon: 'grid-outline', path: 'classes', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
+  { key: 'classes', title: 'Classes', icon: 'grid-outline', path: 'classes', moduleKey: 'CLASSES', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['section', 'board', 'capacity'],
     fields: [req('name', 'Class'), f('section', 'Section'), req('board', 'Board', 'select', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE']), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classTeacherId', 'Class teacher', 'teachers'), R(f('capacity', 'Capacity', 'number'), ['pos'])] },
   { key: 'subjects', title: 'Subjects', icon: 'library-outline', path: 'subjects', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
@@ -241,6 +241,19 @@ export function can(role: Role | undefined, perms: Record<string, string[]> | nu
   if (!p) return builtIn;
   if (role === 'TEACHER' || role === 'SCHOOL_ADMIN') return p.includes(action);
   return builtIn && p.includes(action);
+}
+
+/** Modules that come free with another plan module but have their own access row (server: config/modules.js INCLUDED_WITH). */
+export const INCLUDED_WITH: Record<string, string> = { CLASSES: 'STUDENTS' };
+/** Adds the included modules, and lets settings saved before the split follow the parent module (also works with older servers). */
+export function withIncluded(list: string[], perms: Record<string, string[]> | null): { modules: Set<string>; permissions: Record<string, string[]> | null } {
+  const modules = new Set(list);
+  const permissions = perms ? { ...perms } : null;
+  for (const [child, parent] of Object.entries(INCLUDED_WITH)) {
+    if (modules.has(parent)) modules.add(child);
+    if (permissions && !Array.isArray(permissions[child]) && Array.isArray(permissions[parent])) permissions[child] = [...permissions[parent]];
+  }
+  return { modules, permissions };
 }
 
 export function visibleModules(role: Role | undefined, entitled: Set<string>, perms: Record<string, string[]> | null = null): SchoolModule[] {

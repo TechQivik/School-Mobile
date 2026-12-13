@@ -1,3 +1,4 @@
+import { withIncluded } from './modules';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { NavController } from '@ionic/angular';
@@ -107,8 +108,9 @@ export class AuthService {
     }
     try {
       const r = await this.api.get('/school/tenant');
-      this.modules.set(new Set(r.data.modules || []));
-      this.permissions.set(r.data.permissions || null);
+      const t = withIncluded(r.data.modules || [], r.data.permissions || null);
+      this.modules.set(t.modules);
+      this.permissions.set(t.permissions);
       this.planEnds.set(r.data.endDate || null);
     } catch {
       this.modules.set(new Set());

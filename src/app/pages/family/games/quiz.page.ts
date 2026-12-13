@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonContent, IonHeader, IonIcon } from '@ionic/angular';
 import { AiService, QuizQuestion, RewardsService } from '../../../core/ai.service';
 import { FamilyService } from '../../../core/family.service';
@@ -27,7 +27,7 @@ export const QUIZ_MODES: Record<string, { title: string; sub: string; emoji: str
 @Component({
   selector: 'app-quiz',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IonHeader, IonContent, IonIcon, GameBarComponent],
+  imports: [FormsModule, RouterLink, IonHeader, IonContent, IonIcon, GameBarComponent],
   template: `
     <ion-header class="ion-no-border">
       <app-game-bar [title]="m.title" [sub]="stage() === 'play' ? 'Question ' + (i() + 1) + ' of ' + qs().length : m.sub"
@@ -92,6 +92,7 @@ export const QUIZ_MODES: Record<string, { title: string; sub: string; emoji: str
               <h2>{{ correct() }} / {{ qs().length }} correct</h2>
               <p>{{ cheer() }}</p>
               <div class="pts"><ion-icon name="star" /> +{{ earned() }} points{{ bonus() ? ' (2× daily bonus)' : '' }}</div>
+              @if (rewards.lastSync()) { <a class="lb" routerLink="/learn/leaderboard">🏆 Added to your class board – see your rank</a> }
             </div>
             <button class="gm-cta" [style.background]="m.grad" (click)="start()"><ion-icon name="refresh-outline" /> Play again</button>
             @if (mode === 'quiz') { <button class="gm-cta alt" (click)="stage.set('setup')">Change subject</button> }
@@ -129,12 +130,13 @@ export const QUIZ_MODES: Record<string, { title: string; sub: string; emoji: str
     .opt.dim { opacity: 0.55; }
     .explain { margin-top: 14px; padding: 14px; border-radius: 16px; background: #fff7ed; color: #9a3412; font-size: 14px; line-height: 1.5; }
     .explain.good { background: #ecfdf3; color: #166534; }
+    .lb { display: block; margin-top: 12px; font-size: 13.5px; font-weight: 700; color: #7c3aed; text-decoration: none; }
     .explain b { display: block; margin-bottom: 4px; font-size: 15px; }
   `,
 })
 export class QuizPage {
   private ai = inject(AiService);
-  private rewards = inject(RewardsService);
+  protected rewards = inject(RewardsService);
   private family = inject(FamilyService);
   protected subjects = SUBJECTS;
   protected mode = inject(ActivatedRoute).snapshot.queryParamMap.get('mode') || 'quiz';

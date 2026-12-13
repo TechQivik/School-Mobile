@@ -29,7 +29,8 @@ export class GameBarComponent {
   readonly sub = input<string>('');
   readonly grad = input<string>('var(--fx-ai)');
   readonly score = input<number | null>(null);
+  readonly backTo = input<string>('/learn');
   back() {
-    this.nav.navigateBack('/learn');
+    this.nav.navigateBack(this.backTo());
   }
 }

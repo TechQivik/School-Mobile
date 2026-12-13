@@ -77,6 +77,14 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           </div>
         }
 
+        @if (hasDash() && aiOn()) {
+          <a class="aitools" routerLink="/teacher-tools">
+            <span class="ae">✨</span>
+            <span class="at"><b>AI teacher tools</b><small>Notices, homework, worksheets, lesson plans, remarks</small></span>
+            <ion-icon name="chevron-forward-outline" />
+          </a>
+        }
+
         <div class="tq-section-title">Quick access</div>
         @if (tiles().length) {
           <div class="grid">
@@ -119,6 +127,10 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
     </ion-content>
   `,
   styles: `
+    .aitools { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; padding: 14px 16px; border-radius: 20px; text-decoration: none; color: #fff;
+      background: linear-gradient(120deg, #7c3aed, #ec4899); box-shadow: 0 12px 24px rgba(124, 58, 237, 0.25); }
+    .aitools .ae { font-size: 28px; } .aitools .at { flex: 1; display: flex; flex-direction: column; } .aitools .at b { font-size: 16px; }
+    .aitools .at small { font-size: 12.5px; opacity: .92; } .aitools ion-icon { font-size: 22px; }
     .me { width: 34px; height: 34px; margin-right: 10px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 700;
       color: #fff; text-decoration: none; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.3); }
     .date { font-size: 13px; opacity: 0.85; }
@@ -185,6 +197,7 @@ export class HomePage {
   protected isAdmin = computed(() => this.auth.user()?.role === 'SCHOOL_ADMIN');
   /** School Admin and teachers get the live dashboard (teachers only see blocks their access allows). */
   protected hasDash = computed(() => ['SCHOOL_ADMIN', 'TEACHER'].includes(this.auth.user()?.role || ''));
+  protected aiOn = computed(() => this.auth.modules().has('AI_ASSISTANT'));
   protected dash = signal<any>(null);
   protected dashErr = signal('');
   protected notices = signal<any[]>([]);

@@ -10,7 +10,10 @@ export interface PuzzleWord { word: string; hint: string; }
 export interface LeaderRow { rank: number; name: string; points: number; games: number; me: boolean; }
 export interface Leaderboard { className?: string; classId?: string; week: string; top: LeaderRow[]; me: LeaderRow | null; players: number; }
 export type TeacherTool = 'notice' | 'homework' | 'worksheet' | 'lesson' | 'remarks' | 'message';
-export interface ToolResult { tool: TeacherTool; text: string; title?: string; body?: string; remarks?: string[]; }
+export interface BriefPerson { name: string; class?: string; [k: string]: any; }
+export interface SchoolBrief { facts: Record<string, any>; lists: Record<string, BriefPerson[]>; summary: string | null; aiError?: string | null; generatedAt: string; cached?: boolean; }
+export type ParentTool = 'leave' | 'study' | 'teacher';
+export interface ToolResult { tool: TeacherTool | ParentTool; reason?: string; letter?: string; text: string; title?: string; body?: string; remarks?: string[]; }
 
 /** Remembers what this phone already showed, so "Play again" never repeats questions or words. */
 async function seen(key: string): Promise<string[]> {
@@ -89,6 +92,16 @@ export class AiService {
 
   async teacherTool(tool: TeacherTool, input: { details: string; subject?: string; level?: string; audience?: string; language?: string }): Promise<ToolResult> {
     const r = await this.api.post('/school/ai/teacher-tool', { tool, ...input });
+    return this.track(r.data);
+  }
+
+  async schoolBrief(language: Lang = 'en', refresh = false): Promise<SchoolBrief> {
+    const r = await this.api.request('/school/ai/school-brief', { query: { language, refresh: refresh ? 1 : undefined } });
+    return r.data;
+  }
+
+  async parentTool(tool: ParentTool, input: { details: string; childId?: string; language?: string }): Promise<ToolResult> {
+    const r = await this.api.post('/school/ai/parent-tool', { tool, ...input });
     return this.track(r.data);
   }
 

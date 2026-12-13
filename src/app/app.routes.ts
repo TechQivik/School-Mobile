@@ -17,6 +17,9 @@ export const routes: Routes = [
   { path: 'learn/memory', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/memory.page').then((m) => m.MemoryPage) },
   { path: 'learn/tables', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/tables.page').then((m) => m.TablesPage) },
   { path: 'learn/patterns', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/patterns.page').then((m) => m.PatternsPage) },
+  { path: 'learn/leaderboard', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/leaderboard.page').then((m) => m.LeaderboardPage) },
+  { path: 'weekly-report', canActivate: [aiGuard], loadComponent: () => import('./pages/family/weekly-report.page').then((m) => m.WeeklyReportPage) },
+  { path: 'teacher-tools', canActivate: [aiGuard], loadComponent: () => import('./pages/school/teacher-tools.page').then((m) => m.TeacherToolsPage) },
   { path: 'learn/helper', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/helper.page').then((m) => m.HelperPage) },
 
   { path: 'home', canActivate: [schoolGuard], loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage) },

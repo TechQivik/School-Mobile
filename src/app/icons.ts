@@ -14,5 +14,5 @@ export {
   extensionPuzzle, backspaceOutline, shuffle, timer, chatbubbles, starOutline, personAddOutline, receiptOutline,
   libraryOutline, settingsOutline, statsChartOutline, gitBranchOutline, peopleCircleOutline, constructOutline, refreshCircleOutline, banOutline,
   ellipsisVertical, pencilOutline, warningOutline, trendingDownOutline, pieChartOutline, callOutline, saveOutline, chevronBackOutline,
-  rocket, flash, heart,
+  rocket, flash, heart, documentText, easel, ribbon, shareSocialOutline, statsChart,
 } from 'ionicons/icons';

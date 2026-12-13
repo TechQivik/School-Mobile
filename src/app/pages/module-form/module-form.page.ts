@@ -305,6 +305,12 @@ export class ModuleFormPage {
     for (const f of this.fields) if (f.type === 'checkbox') this.model[f.key] = false;
     for (const f of this.fields) if (f.type === 'lines') this.model[f.key] = [];
     if (this.editId) this.loadItem();
+    else {
+      // Prefill from the link (e.g. AI teacher tools → "Post as notice"): only known text fields.
+      const qp = this.route.snapshot.queryParamMap;
+      for (const f of this.fields) if (qp.has(f.key) && ['text', 'textarea'].includes(f.type as string)) this.model[f.key] = String(qp.get(f.key) || '').slice(0, 3000);
+      this.model = { ...this.model };
+    }
   }
 
   /** Edit: fill the form from the saved record (dates as YYYY-MM-DD for the date inputs). */

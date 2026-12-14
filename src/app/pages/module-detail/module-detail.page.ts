@@ -175,6 +175,9 @@ export class ModuleDetailPage {
     if (!it || !m) return out;
     const has = (a: RecordAction) => m.actions?.includes(a);
     if (has('pdf')) out.push({ key: 'pdf', label: 'Download invoice (PDF)', icon: 'download-outline' });
+    const perms = this.auth.permissions(), staff = admin || this.role() === 'TEACHER';
+    if (has('marks') && staff && !it.published && (admin ? !perms?.['MARKS'] || perms['MARKS'].includes('view') : !!perms?.['MARKS']?.includes('view'))) out.push({ key: 'marks', label: 'Enter marks', icon: 'create-outline', primary: true });
+    if (has('results') && (staff || it.published)) out.push({ key: 'results', label: staff ? 'Results & report cards' : 'Result & report card', icon: 'ribbon-outline' });
     if (!admin) return out;
     if (has('enroll') && it.status === 'APPROVED') out.push({ key: 'enroll', label: 'Enroll as student', icon: 'person-add-outline', primary: true });
     if (has('publish') && !it.published) out.push({ key: 'publish', label: 'Publish results', icon: 'megaphone-outline', primary: true });
@@ -280,6 +283,10 @@ export class ModuleDetailPage {
 
   async runAction(key: RecordAction) {
     const it = this.item();
+    if (key === 'marks' || key === 'results') {
+      this.nav.navigateForward(`/exams/${key}`, { queryParams: { exam: this.id } });
+      return;
+    }
     if (key === 'pdf') {
       this.acting.set(true);
       try {
@@ -304,8 +311,8 @@ export class ModuleDetailPage {
       if (!v['admissionNo']) return this.ui.toast('Admission no is required', 'danger');
       req = this.api.post(`/school/admissions/${this.id}/enroll`, { admissionNo: v['admissionNo'], classId });
     } else if (key === 'publish') {
-      if (!(await this.ui.confirm('Publish results?', 'Parents and students will see the results. Marks will be locked.', 'Publish'))) return;
-      req = this.api.post(`/school/exams/${this.id}/publish`);
+      if (!(await this.ui.confirm('Publish results?', 'Parents and students will see the results. Marks will be locked. (Check Results first if some marks are still missing.)', 'Publish'))) return;
+      req = this.api.post(`/school/exams/${this.id}/publish`, { force: true });
     } else if (key === 'generate') {
       if (!(await this.ui.confirm('Generate invoices?', 'Creates fee invoices for every active student in scope. Safe to repeat – no duplicates.', 'Generate'))) return;
       req = this.api.post(`/school/fee-structures/${this.id}/generate`);

@@ -80,6 +80,13 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
           </section>
         }
 
+        @if (auth.modules().has('EXAMS') && child()) {
+          <a class="wk fx-card fx-up d1" routerLink="/exams/results">
+            <span class="wi" style="background:linear-gradient(135deg,#f59e0b,#ef4444)"><ion-icon name="ribbon" /></span>
+            <span class="wt"><b>Exam results</b><small>Marks, grade, rank · download report card</small></span>
+            <ion-icon name="chevron-forward-outline" />
+          </a>
+        }
         @if (ai.enabled() && child()) {
           <a class="wk fx-card fx-up d1" routerLink="/weekly-report">
             <span class="wi"><ion-icon name="stats-chart" /></span>
@@ -219,7 +226,7 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
 })
 export class FamilyHomePage {
   private api = inject(ApiService);
-  private auth = inject(AuthService);
+  protected auth = inject(AuthService);
   protected ai = inject(AiService);
   protected family = inject(FamilyService);
   protected today = todayLabel();

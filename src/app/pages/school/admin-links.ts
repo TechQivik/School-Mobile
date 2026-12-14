@@ -3,8 +3,20 @@ export function adminLinks(modules: Set<string>): { title: string; url: string; 
   const list: { title: string; url: string; icon: string }[] = [];
   if (modules.has('REPORTS')) list.push({ title: 'Reports', url: '/reports', icon: 'stats-chart-outline' });
   if (modules.has('MULTI_BRANCH')) list.push({ title: 'Branches', url: '/branches', icon: 'git-branch-outline' });
+  if (modules.has('EXAMS')) list.push({ title: 'Report card design', url: '/report-card-design', icon: 'color-palette-outline' });
   list.push({ title: 'Roles & access', url: '/roles', icon: 'shield-checkmark-outline' });
   list.push({ title: 'Teacher access', url: '/teacher-access', icon: 'person-circle-outline' });
   list.push({ title: 'School settings', url: '/school-settings', icon: 'settings-outline' });
+  return list;
+}
+
+/** Exam screens for the School Admin and teachers (menu). */
+export function examLinks(modules: Set<string>, perms: Record<string, string[]> | null, admin: boolean): { title: string; url: string; icon: string }[] {
+  if (!modules.has('EXAMS')) return [];
+  const can = (m: string, a: string) => (admin ? !perms?.[m] || perms[m].includes(a) : !!perms?.[m]?.includes(a));
+  const list: { title: string; url: string; icon: string }[] = [];
+  if (can('MARKS', 'view')) list.push({ title: 'Marks entry', url: '/exams/marks', icon: 'create-outline' });
+  if (can('EXAMS', 'view')) list.push({ title: 'Results & report cards', url: '/exams/results', icon: 'ribbon-outline' });
+  if (modules.has('AI_ASSISTANT') && can('QUESTION_PAPERS', 'view')) list.push({ title: 'AI question papers', url: '/question-papers', icon: 'sparkles-outline' });
   return list;
 }

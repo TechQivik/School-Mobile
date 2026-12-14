@@ -7,7 +7,7 @@ import { addIcons } from 'ionicons';
 import * as icons from './icons';
 import { AuthService } from './core/auth.service';
 import { visibleModules } from './core/modules';
-import { adminLinks } from './pages/school/admin-links';
+import { adminLinks, examLinks } from './pages/school/admin-links';
 import { TabBarComponent, showTabs } from './pages/shared/tab-bar.component';
 import { NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -158,6 +158,7 @@ export class App {
     if ((u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') && this.auth.modules().has('STUDENT_ATTENDANCE')) {
       list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
     }
+    if (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') list.push(...examLinks(this.auth.modules(), this.auth.permissions(), u.role === 'SCHOOL_ADMIN'));
     if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' }, ...adminLinks(this.auth.modules()));
     return list;
   });

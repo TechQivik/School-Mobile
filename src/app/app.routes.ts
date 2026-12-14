@@ -19,6 +19,11 @@ export const routes: Routes = [
   { path: 'learn/patterns', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/patterns.page').then((m) => m.PatternsPage) },
   { path: 'learn/leaderboard', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/leaderboard.page').then((m) => m.LeaderboardPage) },
   { path: 'weekly-report', canActivate: [aiGuard], loadComponent: () => import('./pages/family/weekly-report.page').then((m) => m.WeeklyReportPage) },
+  { path: 'parent-tools', canActivate: [aiGuard], loadComponent: () => import('./pages/family/parent-tools.page').then((m) => m.ParentToolsPage) },
+  { path: 'exams/marks', canActivate: [schoolGuard], loadComponent: () => import('./pages/exams/marks.page').then((m) => m.MarksPage) },
+  { path: 'exams/results', canActivate: [schoolGuard], loadComponent: () => import('./pages/exams/results.page').then((m) => m.ResultsPage) },
+  { path: 'question-papers', canActivate: [schoolGuard], loadComponent: () => import('./pages/exams/question-papers.page').then((m) => m.QuestionPapersPage) },
+  { path: 'report-card-design', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/exams/report-design.page').then((m) => m.ReportDesignPage) },
   { path: 'teacher-tools', canActivate: [aiGuard], loadComponent: () => import('./pages/school/teacher-tools.page').then((m) => m.TeacherToolsPage) },
   { path: 'learn/helper', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/helper.page').then((m) => m.HelperPage) },
 

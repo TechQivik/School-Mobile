@@ -24,7 +24,7 @@ export interface Field {
 export type Rule = string;
 export type PermAction = 'view' | 'create' | 'edit' | 'delete';
 /** Extra buttons on a record (approve leave, record payment …), handled by the details screen. */
-export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay' | 'pdf';
+export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay' | 'pdf' | 'marks' | 'results';
 export interface SchoolModule {
   key: string;
   title: string;
@@ -155,7 +155,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     titleField: 'name', subtitleFields: ['term', 'startDate'], badgeField: 'published',
     fields: [req('name', 'Exam name'), ref('classId', 'Class', 'classes', true), f('term', 'Term'), f('startDate', 'Start', 'date'), R(f('endDate', 'End', 'date'), ['notBefore:startDate']),
       lines('schedule', 'Subjects & marks', [ref('subjectId', 'Subject', 'subjects'), f('date', 'Date', 'date'), R(f('maxMarks', 'Max marks', 'number'), ['pos']), R(f('passMarks', 'Pass marks', 'number'), ['min0', 'lte:maxMarks'])])],
-    actions: ['publish'] },
+    actions: ['marks', 'results', 'publish'] },
   { key: 'fee-invoices', title: 'Fees', icon: 'wallet-outline', path: 'fee-invoices', moduleKey: 'FEES', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['amount', 'dueDate'], badgeField: 'status',
     fields: [ref('studentId', 'Student', 'students', true), req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), R(f('discount', 'Discount (₹)', 'number'), ['min0', 'lte:amount']), f('dueDate', 'Due date', 'date')],
@@ -244,13 +244,17 @@ export function can(role: Role | undefined, perms: Record<string, string[]> | nu
 }
 
 /** Modules that come free with another plan module but have their own access row (server: config/modules.js INCLUDED_WITH). */
-export const INCLUDED_WITH: Record<string, string> = { CLASSES: 'STUDENTS' };
+export const INCLUDED_WITH: Record<string, string> = { CLASSES: 'STUDENTS', MARKS: 'EXAMS', QUESTION_PAPERS: 'EXAMS' };
+/** Rows split out of an existing one: old saved access follows the parent (server: INHERIT_ACCESS). */
+export const INHERIT_ACCESS: Record<string, string> = { CLASSES: 'STUDENTS' };
 /** Adds the included modules, and lets settings saved before the split follow the parent module (also works with older servers). */
 export function withIncluded(list: string[], perms: Record<string, string[]> | null): { modules: Set<string>; permissions: Record<string, string[]> | null } {
   const modules = new Set(list);
   const permissions = perms ? { ...perms } : null;
   for (const [child, parent] of Object.entries(INCLUDED_WITH)) {
     if (modules.has(parent)) modules.add(child);
+  }
+  for (const [child, parent] of Object.entries(INHERIT_ACCESS)) {
     if (permissions && !Array.isArray(permissions[child]) && Array.isArray(permissions[parent])) permissions[child] = [...permissions[parent]];
   }
   return { modules, permissions };

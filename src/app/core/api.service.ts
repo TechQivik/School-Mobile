@@ -54,13 +54,14 @@ export class ApiService {
   }
 
   /** Downloads a file (e.g. invoice PDF) with the signed-in session. Returns the data and the server's file name. */
-  async download(path: string, fallbackName = 'download'): Promise<{ blob: Blob; name: string }> {
+  async download(path: string, fallbackName = 'download', body?: unknown): Promise<{ blob: Blob; name: string }> {
     await this.loadToken();
     const headers: Record<string, string> = { 'X-Client': 'mobile' };
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
-      res = await fetch(API_URL + path, { headers, credentials: 'include' });
+      res = await fetch(API_URL + path, { headers, credentials: 'include', ...(body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {}) });
     } catch {
       throw new ApiError('No internet connection. Please check and try again.', 0);
     }

@@ -9,8 +9,8 @@ import { ApiService } from './api.service';
 export class FilesService {
   private api = inject(ApiService);
 
-  async downloadAndOpen(path: string, fallbackName: string, title = 'Document'): Promise<string> {
-    const { blob, name } = await this.api.download(path, fallbackName);
+  async downloadAndOpen(path: string, fallbackName: string, title = 'Document', body?: unknown): Promise<string> {
+    const { blob, name } = await this.api.download(path, fallbackName, body);
     if (!Capacitor.isNativePlatform()) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

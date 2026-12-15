@@ -155,11 +155,14 @@ export class App {
       ];
     }
     const list: Link[] = [{ title: 'Home', url: '/home', icon: 'home-outline' }];
-    if ((u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') && this.auth.modules().has('STUDENT_ATTENDANCE')) {
-      list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
+    if (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') {
+      // Hidden when the School Admin (or Super Admin) switched off "View" under User roles.
+      const see = (m: string) => this.auth.modules().has(m) && (this.auth.permissions()?.[m] ?? ['view']).includes('view');
+      if (see('STUDENT_ATTENDANCE')) list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
+      if (see('STAFF_ATTENDANCE')) list.push({ title: 'Staff attendance', url: '/attendance/staff', icon: 'id-card-outline' });
     }
     if (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') list.push(...examLinks(this.auth.modules(), this.auth.permissions(), u.role === 'SCHOOL_ADMIN'));
-    if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' }, ...adminLinks(this.auth.modules()));
+    if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' }, ...adminLinks(this.auth.modules(), this.auth.permissions()));
     return list;
   });
 

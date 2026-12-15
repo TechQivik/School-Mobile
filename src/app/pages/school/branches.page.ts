@@ -4,6 +4,7 @@ import {
 } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
+import { AuthService } from '../../core/auth.service';
 import { initials, tint } from '../../core/format';
 
 /** School Admin: campuses of the school (needs the Multi-branch module to add more). */
@@ -29,9 +30,11 @@ import { initials, tint } from '../../core/format';
           </button>
         }
       </div>
-      <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-        <ion-fab-button (click)="add()" aria-label="Add branch"><ion-icon name="add-outline" /></ion-fab-button>
-      </ion-fab>
+      @if (may('create')) {
+        <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+          <ion-fab-button (click)="add()" aria-label="Add branch"><ion-icon name="add-outline" /></ion-fab-button>
+        </ion-fab>
+      }
     </ion-content>
   `,
   styles: `
@@ -43,6 +46,9 @@ import { initials, tint } from '../../core/format';
   `,
 })
 export class BranchesPage {
+  private auth = inject(AuthService);
+  /** View / create / edit / delete for Branches (the Super Admin can narrow these for the School Admin). */
+  protected may(a: string) { const p = this.auth.permissions()?.['MULTI_BRANCH']; return !Array.isArray(p) || p.includes(a); }
   private api = inject(ApiService);
   private ui = inject(UiService);
   protected items = signal<any[]>([]);
@@ -79,8 +85,11 @@ export class BranchesPage {
   }
 
   async open(b: any) {
-    const opts: { text: string; value: string; role?: 'destructive' }[] = [{ text: 'Edit', value: 'edit' }];
-    if (!b.isMain) opts.push({ text: b.isActive === false ? 'Activate' : 'Deactivate', value: 'toggle' }, { text: 'Delete', value: 'delete', role: 'destructive' });
+    const opts: { text: string; value: string; role?: 'destructive' }[] = [];
+    if (this.may('edit')) opts.push({ text: 'Edit', value: 'edit' });
+    if (!b.isMain && this.may('edit')) opts.push({ text: b.isActive === false ? 'Activate' : 'Deactivate', value: 'toggle' });
+    if (!b.isMain && this.may('delete')) opts.push({ text: 'Delete', value: 'delete', role: 'destructive' });
+    if (!opts.length) return;
     const a = await this.ui.choose(b.name, opts);
     try {
       if (a === 'edit') {

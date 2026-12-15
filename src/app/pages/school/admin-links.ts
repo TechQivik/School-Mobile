@@ -1,9 +1,11 @@
 /** School Admin extra screens (menu + home tiles). Each shows only when it makes sense for the plan. */
-export function adminLinks(modules: Set<string>): { title: string; url: string; icon: string }[] {
+export function adminLinks(modules: Set<string>, perms: Record<string, string[]> | null = null): { title: string; url: string; icon: string }[] {
   const list: { title: string; url: string; icon: string }[] = [];
-  if (modules.has('REPORTS')) list.push({ title: 'Reports', url: '/reports', icon: 'stats-chart-outline' });
-  if (modules.has('MULTI_BRANCH')) list.push({ title: 'Branches', url: '/branches', icon: 'git-branch-outline' });
-  if (modules.has('EXAMS')) list.push({ title: 'Report card design', url: '/report-card-design', icon: 'color-palette-outline' });
+  // Hidden when the Super Admin switched off "View" for the School Admin (same as the website menu).
+  const see = (m: string) => modules.has(m) && (!perms?.[m] || perms[m].includes('view'));
+  if (see('REPORTS')) list.push({ title: 'Reports', url: '/reports', icon: 'stats-chart-outline' });
+  if (see('MULTI_BRANCH')) list.push({ title: 'Branches', url: '/branches', icon: 'git-branch-outline' });
+  if (see('EXAMS')) list.push({ title: 'Report card design', url: '/report-card-design', icon: 'color-palette-outline' });
   list.push({ title: 'Roles & access', url: '/roles', icon: 'shield-checkmark-outline' });
   list.push({ title: 'Teacher access', url: '/teacher-access', icon: 'person-circle-outline' });
   list.push({ title: 'School settings', url: '/school-settings', icon: 'settings-outline' });

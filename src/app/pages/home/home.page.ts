@@ -186,12 +186,14 @@ export class HomePage {
     const u = this.auth.user();
     const ents = this.auth.modules();
     const list: { title: string; url: string; icon: string }[] = [];
-    if (u && (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') && ents.has('STUDENT_ATTENDANCE')) {
-      list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
+    if (u && (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER')) {
+      const see = (m: string) => ents.has(m) && (this.auth.permissions()?.[m] ?? ['view']).includes('view');
+      if (see('STUDENT_ATTENDANCE')) list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
+      if (see('STAFF_ATTENDANCE')) list.push({ title: 'Staff attendance', url: '/attendance/staff', icon: 'id-card-outline' });
     }
     if (u?.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' });
     for (const m of visibleModules(u?.role, ents, this.auth.permissions())) list.push({ title: m.title, url: `/m/${m.key}`, icon: m.icon });
-    if (u?.role === 'SCHOOL_ADMIN') list.push(...adminLinks(ents));
+    if (u?.role === 'SCHOOL_ADMIN') list.push(...adminLinks(ents, this.auth.permissions()));
     return list.map((t) => ({ ...t, ...tint(t.title) }));
   });
 

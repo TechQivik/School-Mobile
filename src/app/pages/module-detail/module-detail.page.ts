@@ -178,14 +178,15 @@ export class ModuleDetailPage {
     const perms = this.auth.permissions(), staff = admin || this.role() === 'TEACHER';
     if (has('marks') && staff && !it.published && (admin ? !perms?.['MARKS'] || perms['MARKS'].includes('view') : !!perms?.['MARKS']?.includes('view'))) out.push({ key: 'marks', label: 'Enter marks', icon: 'create-outline', primary: true });
     if (has('results') && (staff || it.published)) out.push({ key: 'results', label: staff ? 'Results & report cards' : 'Result & report card', icon: 'ribbon-outline' });
-    if (!admin) return out;
+    // Same rule as the website: buttons that change data need Edit under User roles (Download needs only View).
+    if (!admin || !can(this.role(), perms, m, 'edit')) return out;
     if (has('enroll') && it.status === 'APPROVED') out.push({ key: 'enroll', label: 'Enroll as student', icon: 'person-add-outline', primary: true });
     if (has('publish') && !it.published) out.push({ key: 'publish', label: 'Publish results', icon: 'megaphone-outline', primary: true });
     if (has('generate')) out.push({ key: 'generate', label: 'Generate invoices', icon: 'receipt-outline', primary: true });
     if (has('pay') && it.status !== 'PAID') out.push({ key: 'pay', label: 'Record payment', icon: 'cash-outline', primary: true });
     return out;
   });
-  protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && (this.role() === 'SCHOOL_ADMIN' || this.role() === 'TEACHER'));
+  protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && (this.role() === 'SCHOOL_ADMIN' || this.role() === 'TEACHER') && can(this.role(), this.perms(), this.mod, 'edit'));
   protected canSignHomework = computed(() => this.mod?.key === 'homework' && (this.role() === 'SCHOOL_ADMIN' || (this.role() === 'PARENT' && this.unsignedKids().length > 0)));
   /** Parent's children in this homework's class who have not signed yet. */
   private unsignedKids = computed(() => {

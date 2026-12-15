@@ -73,7 +73,7 @@ export class PlansPage {
   private api = inject(ApiService);
   private ui = inject(UiService);
   protected items = signal<any[]>([]);
-  protected pretty = (m: string) => m.replaceAll('_', ' ').toLowerCase();
+  protected pretty = (m: string) => m.replaceAll('_', ' ').toLowerCase().replace(/\bai\b/, 'AI').replace(/^./, (c) => c.toUpperCase());
 
   ionViewWillEnter() {
     this.load();

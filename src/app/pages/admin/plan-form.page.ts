@@ -104,7 +104,7 @@ export class PlanFormPage {
   protected selected = signal<Set<string>>(new Set());
   protected allOn = computed(() => this.selected().size === ALL_MODULES.length);
   protected f: any = { name: '', code: '', price: null, billingCycle: 'YEARLY', maxStudents: 500, maxBranches: 1, description: '', isActive: true };
-  protected pretty = (m: string) => m.replaceAll('_', ' ').toLowerCase();
+  protected pretty = (m: string) => m.replaceAll('_', ' ').toLowerCase().replace(/\bai\b/, 'AI').replace(/^./, (c) => c.toUpperCase());
 
   constructor() {
     if (this.id) this.loadPlan();

@@ -57,7 +57,7 @@ export class SubscriptionsPage {
   protected items = signal<any[]>([]);
   protected counts = signal<Record<string, number>>({});
   protected status = signal('');
-  protected filters = ['', 'ACTIVE', 'PENDING', 'EXPIRED', 'CANCELLED'];
+  protected filters = ['', 'ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED', 'CANCELLED'];
   protected fmt = formatValue;
   protected chip = chipClass;
   protected ini = initials;
@@ -85,7 +85,7 @@ export class SubscriptionsPage {
   async open(s: any) {
     const opts: { text: string; value: string; role?: 'destructive' }[] = [{ text: 'Change end date / amount', value: 'edit' }];
     if (s.status === 'ACTIVE' || s.status === 'PENDING') opts.push({ text: 'Cancel subscription', value: 'cancel', role: 'destructive' });
-    if (s.status === 'CANCELLED' || (s.status === 'EXPIRED' && s.endedReason !== 'RENEWED')) opts.push({ text: 'Reactivate', value: 'reactivate' });
+    if (s.status === 'CANCELLED' || s.status === 'SUSPENDED' || (s.status === 'EXPIRED' && s.endedReason !== 'RENEWED')) opts.push({ text: 'Reactivate', value: 'reactivate' });
     opts.push({ text: 'Delete record', value: 'delete', role: 'destructive' });
     const a = await this.ui.choose(`${s.schoolId?.name || 'School'} · ${s.planId?.name || ''}`, opts);
     if (!a) return;

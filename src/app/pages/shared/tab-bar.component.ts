@@ -19,7 +19,7 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
   const p = url.split('?')[0].replace(/\/$/, '') || '/';
   if (p === '/login') return false;
   if (/^\/m\/[^/]+\/.+/.test(p)) return false; // record details / new / edit
-  if (p === '/exams/marks' || /\/new$/.test(p) || /^\/admin\/plans\/.+/.test(p)) return false;
+  if (p === '/exams/marks' || p === '/attendance' || p === '/attendance/staff' || /\/new$/.test(p) || /^\/admin\/plans\/.+/.test(p)) return false;
   if (/^\/learn\/.+/.test(p)) return false; // games are full screen
   return true;
 }
@@ -126,7 +126,9 @@ export class TabBarComponent {
         const m = findModule(key);
         if (m && !m.noCreate && this.auth.modules().has(m.moduleKey) && can(u?.role, this.auth.permissions(), m, 'create')) opts.push({ text, value: `/m/${key}/new` });
       };
-      if (this.auth.modules().has('STUDENT_ATTENDANCE')) opts.push({ text: 'Mark attendance', value: '/attendance' });
+      const markOk = (m: string) => this.auth.modules().has(m) && (this.auth.permissions()?.[m] ?? ['create']).includes('create');
+      if (markOk('STUDENT_ATTENDANCE')) opts.push({ text: 'Mark attendance', value: '/attendance' });
+      if (markOk('STAFF_ATTENDANCE')) opts.push({ text: 'Mark staff attendance', value: '/attendance/staff' });
       mk('notifications', 'Announcement');
       mk('homework', 'Homework');
       mk('daily-activities', 'Daily activity');

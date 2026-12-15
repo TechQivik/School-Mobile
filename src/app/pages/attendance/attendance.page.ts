@@ -1,190 +1,293 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import {
-  IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonSelect, IonSelectOption, IonSpinner,
-  IonTitle, IonToolbar,
-} from '@ionic/angular';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { initials, tint } from '../../core/format';
+import { examStyles } from '../exams/exam-common';
 
-type Status = 'PRESENT' | 'ABSENT' | 'LATE';
-interface Row { id: string; name: string; rollNo?: string; status: Status; }
+type Kind = 'STUDENT' | 'STAFF';
+type Status = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY' | 'LEAVE';
+interface Person { personId: string; name: string; idNo?: string; status: Status | null; }
+// Same five choices and colours as the website's attendance page.
+const STATUS: { k: Status; short: string; label: string; fg: string; bg: string }[] = [
+  { k: 'PRESENT', short: 'P', label: 'Present', fg: '#15803d', bg: '#e8f8ee' },
+  { k: 'ABSENT', short: 'A', label: 'Absent', fg: '#b91c1c', bg: '#fdecec' },
+  { k: 'LATE', short: 'L', label: 'Late', fg: '#b45309', bg: '#fff5e0' },
+  { k: 'HALF_DAY', short: 'H', label: 'Half day', fg: '#6d28d9', bg: '#f0ebff' },
+  { k: 'LEAVE', short: 'LV', label: 'Leave', fg: '#1d4ed8', bg: '#e8f0ff' },
+];
+const MODULE: Record<Kind, string> = { STUDENT: 'STUDENT_ATTENDANCE', STAFF: 'STAFF_ATTENDANCE' };
 
-// Today's date on the device's own clock (toISOString would give the UTC date, which is wrong before 5:30 AM in India).
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+// Dates on the device's own clock (toISOString gives the UTC date, which is wrong before 5:30 AM in India).
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const localToday = () => ymd(new Date());
 
 @Component({
   selector: 'app-attendance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSelect, IonSelectOption, IonInput,
-    IonButton, IonSpinner, IonIcon],
+  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonIcon],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-back-button defaultHref="/home" text="" /></ion-buttons>
-        <ion-title>Attendance</ion-title>
+        <ion-title>{{ kind() === 'STAFF' ? 'Staff attendance' : 'Attendance' }}</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <div class="tq-page">
-        <section class="tq-card tq-pad controls">
-          <ion-select class="tq-input" fill="outline" label="Class" labelPlacement="floating" interface="action-sheet" placeholder="Choose a class"
-            [value]="classId()" (ionChange)="pickClass($event.detail.value)">
-            @for (c of classes(); track c._id) {
-              <ion-select-option [value]="c._id">{{ c.name }}{{ c.section ? ' – ' + c.section : '' }}</ion-select-option>
-            }
-          </ion-select>
-          <ion-input class="tq-input" fill="outline" label="Date" labelPlacement="stacked" type="date" [value]="date()" [max]="today" (ionChange)="date.set($any($event.detail.value))" />
-        </section>
-
-        @if (loading()) {
-          <div class="tq-empty"><ion-spinner /></div>
-        } @else if (!classes().length) {
-          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="grid-outline" /></div><h3>No classes yet</h3><p>Ask your school admin to create classes first.</p></div>
-        } @else if (!classId()) {
-          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="checkmark-done-outline" /></div><h3>Choose a class</h3><p>Pick a class above to load its students.</p></div>
-        } @else if (!rows().length) {
-          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="people-outline" /></div><h3>No students</h3><p>This class has no active students.</p></div>
+        @if (kinds().length > 1) {
+          <div class="pick">
+            <button class="chip" [class.on]="kind() === 'STUDENT'" (click)="setKind('STUDENT')">Students</button>
+            <button class="chip" [class.on]="kind() === 'STAFF'" (click)="setKind('STAFF')">Staff</button>
+          </div>
+        }
+        @if (!kinds().length) {
+          <div class="tq-card tq-empty"><div class="ico"><ion-icon name="lock-closed-outline" /></div><h3>No access</h3><p>Ask your school admin to tick “View” for attendance under User roles.</p></div>
         } @else {
-          <div class="summary">
-            <div class="sum p"><b>{{ count('PRESENT') }}</b><span>Present</span></div>
-            <div class="sum a"><b>{{ count('ABSENT') }}</b><span>Absent</span></div>
-            <div class="sum l"><b>{{ count('LATE') }}</b><span>Late</span></div>
+          <div class="pick">
+            <button class="chip" [class.on]="tab() === 'mark'" (click)="tab.set('mark')">{{ canMark() ? 'Mark' : 'View' }}</button>
+            <button class="chip" [class.on]="tab() === 'summary'" (click)="tab.set('summary')">Summary</button>
           </div>
-          <div class="tq-section-title">
-            {{ rows().length }} students
-            <button class="link" type="button" (click)="markAll('PRESENT')">Mark all present</button>
-          </div>
-          @for (r of rows(); track r.id) {
-            <div class="row tq-card">
-              <div class="tq-avatar" [style.background]="tone(r.name).bg" [style.color]="tone(r.name).fg">{{ ini(r.name) }}</div>
-              <div class="grow">
-                <div class="name">{{ r.name }}</div>
-                @if (r.rollNo) { <div class="roll">Roll {{ r.rollNo }}</div> }
+
+          <section class="tq-card tq-pad controls">
+            @if (kind() === 'STUDENT') {
+              <label class="lbl">Class
+                <select class="sel" [value]="classId()" (change)="classId.set($any($event.target).value)">
+                  @if (!classes().length) { <option value="">No classes yet</option> }
+                  @for (c of classes(); track c._id) { <option [value]="c._id" [selected]="c._id === classId()">{{ c.name }}{{ c.section ? ' – ' + c.section : '' }}</option> }
+                </select>
+              </label>
+            } @else if (branches().length > 1) {
+              <label class="lbl">Branch
+                <select class="sel" (change)="branchId.set($any($event.target).value)">
+                  @for (b of branches(); track b._id) { <option [value]="b._id" [selected]="b._id === branchId()">{{ b.name }}</option> }
+                </select>
+              </label>
+            }
+            @if (tab() === 'mark') {
+              <label class="lbl">Date <input class="sel" type="date" [max]="today" [value]="date()" (change)="date.set($any($event.target).value || today)" /></label>
+            } @else {
+              <div class="two">
+                <label class="lbl">From <input class="sel" type="date" [max]="to()" [value]="from()" (change)="from.set($any($event.target).value || from())" /></label>
+                <label class="lbl">To <input class="sel" type="date" [max]="today" [value]="to()" (change)="to.set($any($event.target).value || today)" /></label>
               </div>
-              <div class="pick" role="radiogroup" [attr.aria-label]="'Attendance for ' + r.name">
-                <button type="button" class="p" [class.on]="r.status === 'PRESENT'" (click)="setStatus(r.id, 'PRESENT')" aria-label="Present">P</button>
-                <button type="button" class="a" [class.on]="r.status === 'ABSENT'" (click)="setStatus(r.id, 'ABSENT')" aria-label="Absent">A</button>
-                <button type="button" class="l" [class.on]="r.status === 'LATE'" (click)="setStatus(r.id, 'LATE')" aria-label="Late">L</button>
-              </div>
+            }
+          </section>
+
+          @if (err()) { <div class="err">{{ err() }}</div> }
+          @if (loading()) {
+            <div class="tq-empty"><ion-spinner /></div>
+          } @else if (sheet() && !people().length) {
+            <div class="tq-card tq-empty"><div class="ico"><ion-icon name="people-outline" /></div>
+              <h3>{{ kind() === 'STUDENT' ? 'No students' : 'No staff' }}</h3>
+              <p>{{ kind() === 'STUDENT' ? 'This class has no active students.' : 'Add staff members under Teachers first.' }}</p></div>
+          } @else if (tab() === 'mark' && people().length) {
+            <div class="counts">
+              @for (s of statuses; track s.k) { <span [style.background]="s.bg" [style.color]="s.fg">{{ s.label }} {{ counts()[s.k] }}</span> }
+              @if (unmarked()) { <span class="nm">Not marked {{ unmarked() }}</span> }
             </div>
+            @if (sheet()?.marked) { <div class="ok">✓ Saved earlier for this day. Change and save again to update.</div> }
+            @else if (canMark()) { <div class="warn">Not saved yet for this day. Tap “All present”, then change the ones who are absent.</div> }
+            @if (canMark()) {
+              <div class="bar"><span>{{ people().length }} {{ kind() === 'STUDENT' ? 'students' : 'staff' }}</span>
+                <span><button class="link" (click)="setAll('PRESENT')">All present</button> · <button class="link" (click)="marks.set({})">Clear</button></span></div>
+            }
+            @for (p of people(); track p.personId) {
+              <div class="row tq-card">
+                <div class="top">
+                  <div class="tq-avatar" [style.background]="tone(p.name).bg" [style.color]="tone(p.name).fg">{{ ini(p.name) }}</div>
+                  <div class="grow"><div class="name">{{ p.name }}</div>@if (p.idNo) { <div class="sub">{{ kind() === 'STUDENT' ? 'Adm no' : 'Staff ID' }} {{ p.idNo }}</div> }</div>
+                </div>
+                <div class="st" role="radiogroup" [attr.aria-label]="'Attendance for ' + p.name">
+                  @for (s of statuses; track s.k) {
+                    <button type="button" [disabled]="!canMark()" [attr.aria-pressed]="marks()[p.personId] === s.k" [attr.aria-label]="s.label"
+                      [style.background]="marks()[p.personId] === s.k ? s.fg : '#fff'" [style.border-color]="marks()[p.personId] === s.k ? s.fg : ''"
+                      [style.color]="marks()[p.personId] === s.k ? '#fff' : ''" (click)="mark(p.personId, s.k)">{{ s.short }}</button>
+                  }
+                </div>
+              </div>
+            }
+            @if (!canMark()) { <p class="note">You can view attendance but you do not have permission to mark it.</p> }
+            <p class="note">P Present · A Absent · L Late · H Half day · LV Leave</p>
+          } @else if (tab() === 'summary' && people().length) {
+            @if (summary() === null) { <div class="tq-empty"><ion-spinner /></div> }
+            @else {
+              <div class="bar"><span>Attendance % = present + late + half of half days</span></div>
+              @for (p of people(); track p.personId) {
+                <div class="srow tq-card">
+                  <div class="grow"><div class="name">{{ p.name }}</div>
+                    <div class="sub">@if (sum(p).total) { P {{ sum(p).PRESENT || 0 }} · A {{ sum(p).ABSENT || 0 }} · L {{ sum(p).LATE || 0 }} · H {{ sum(p).HALF_DAY || 0 }} · LV {{ sum(p).LEAVE || 0 }} · {{ sum(p).total }} days } @else { No attendance in these dates }</div></div>
+                  <b class="pct" [class.low]="sum(p).total && sum(p).percentage < 75">{{ sum(p).total ? sum(p).percentage + '%' : '—' }}</b>
+                </div>
+              }
+            }
           }
         }
       </div>
     </ion-content>
-    @if (rows().length) {
+    @if (tab() === 'mark' && canMark() && people().length && !loading()) {
       <ion-footer class="ion-no-border foot">
-        <ion-button class="tq-btn tq-btn-gradient" expand="block" (click)="submit()" [disabled]="saving()">
-          @if (saving()) { <ion-spinner name="crescent" /> } @else { Save attendance · {{ rows().length }} students }
-        </ion-button>
+        <button class="btn" (click)="save()" [disabled]="saving()">
+          @if (saving()) { <ion-spinner name="crescent" /> } @else if (unmarked()) { Mark everyone first ({{ unmarked() }} left) } @else { Save attendance }
+        </button>
       </ion-footer>
     }
   `,
-  styles: `
-    .controls { display: grid; gap: 0; }
-    .controls ion-input { margin-bottom: 0; }
-    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
-    .sum { border-radius: 14px; padding: 12px; text-align: center; }
-    .sum b { display: block; font-size: 22px; font-weight: 750; }
-    .sum span { font-size: 12px; font-weight: 600; }
-    .sum.p { background: #e8f8ee; color: #15803d; }
-    .sum.a { background: #fdecec; color: #b91c1c; }
-    .sum.l { background: #fff5e0; color: #b45309; }
-    .link { background: none; border: 0; color: var(--tq-blue); font-weight: 650; font-size: 13px; text-transform: none; letter-spacing: 0; padding: 0; }
-    .row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  styles: examStyles + `
+    .controls { display: grid; gap: 10px; }
+    .lbl { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--tq-muted); }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
+    .counts span { font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 999px; }
+    .counts .nm { background: #eef2f9; color: #475569; }
+    .link { background: none; border: 0; padding: 0; color: var(--tq-blue, #1447e6); font: inherit; font-weight: 700; }
+    .row { padding: 10px 12px; margin-bottom: 8px; }
+    .top { display: flex; align-items: center; gap: 10px; }
     .grow { flex: 1; min-width: 0; }
     .name { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .roll { font-size: 12.5px; color: var(--tq-muted); margin-top: 2px; }
-    .pick { display: flex; gap: 6px; }
-    .pick button { width: 38px; height: 38px; border-radius: 11px; border: 1.5px solid var(--tq-border); background: #fff; font-weight: 700; color: #94a3b8; font-size: 14px; }
-    .pick .p.on { background: #16a34a; border-color: #16a34a; color: #fff; }
-    .pick .a.on { background: #dc2626; border-color: #dc2626; color: #fff; }
-    .pick .l.on { background: #f59e0b; border-color: #f59e0b; color: #fff; }
-    .foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--tq-border); }
+    .sub { font-size: 12.5px; color: var(--tq-muted); margin-top: 2px; }
+    .st { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+    .st button { height: 38px; border-radius: 11px; border: 1.5px solid var(--tq-border); background: #fff; font: inherit; font-weight: 750; color: #94a3b8; font-size: 13.5px; }
+    .st button:disabled { opacity: 1; }
+    .srow { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 8px; }
+    .pct { font-size: 17px; color: #15803d; } .pct.low { color: #b91c1c; }
+    .note { font-size: 12.5px; color: var(--tq-muted); text-align: center; margin: 10px 0; }
+    .foot { padding: 4px 16px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--tq-border); }
   `,
 })
 export class AttendancePage {
   private api = inject(ApiService);
+  private auth = inject(AuthService);
   private ui = inject(UiService);
+  private route = inject(ActivatedRoute);
 
+  protected statuses = STATUS;
   protected today = localToday();
-  protected classes = signal<any[]>([]);
-  protected classId = signal<string>('');
-  protected date = signal(localToday());
-  protected rows = signal<Row[]>([]);
-  protected loading = signal(true);
-  protected saving = signal(false);
   protected ini = initials;
   protected tone = tint;
-  private counts = computed(() => {
-    const c: Record<Status, number> = { PRESENT: 0, ABSENT: 0, LATE: 0 };
-    for (const r of this.rows()) c[r.status]++;
+
+  protected tab = signal<'mark' | 'summary'>('mark');
+  protected kind = signal<Kind>(this.route.snapshot.data['type'] === 'STAFF' ? 'STAFF' : 'STUDENT');
+  protected classes = signal<any[]>([]);
+  protected branches = signal<any[]>([]);
+  protected classId = signal('');
+  protected branchId = signal('');
+  protected date = signal(localToday());
+  protected from = signal(localToday().slice(0, 8) + '01');
+  protected to = signal(localToday());
+  protected sheet = signal<any>(null);
+  protected marks = signal<Record<string, Status>>({});
+  protected summary = signal<Record<string, any> | null>(null);
+  protected loading = signal(false);
+  protected saving = signal(false);
+  protected err = signal('');
+
+  /** What this login may see / mark (same rule as the website: the server's User roles setting wins). */
+  private allowed(k: Kind, action: string) {
+    const role = this.auth.user()?.role;
+    if (role !== 'SCHOOL_ADMIN' && role !== 'TEACHER') return false;
+    if (!this.auth.modules().has(MODULE[k])) return false;
+    const p = this.auth.permissions()?.[MODULE[k]];
+    return Array.isArray(p) ? p.includes(action) : true;
+  }
+  protected kinds = computed(() => (['STUDENT', 'STAFF'] as Kind[]).filter((k) => this.allowed(k, 'view')));
+  protected canMark = computed(() => this.allowed(this.kind(), 'create'));
+  protected people = computed<Person[]>(() => this.sheet()?.people || []);
+  protected counts = computed(() => {
+    const c: Record<string, number> = {};
+    for (const s of STATUS) c[s.k] = 0;
+    for (const p of this.people()) { const s = this.marks()[p.personId]; if (s) c[s]++; }
     return c;
   });
-  protected count(s: Status) {
-    return this.counts()[s];
-  }
+  protected unmarked = computed(() => this.people().filter((p) => !this.marks()[p.personId]).length);
+  /** Query part that picks whose sheet to load ('' = not ready yet). Teachers mark staff of their own branch. */
+  private who = computed<Record<string, string> | null>(() => {
+    const q: Record<string, string> = {};
+    if (this.kind() === 'STUDENT') { if (!this.classId()) return null; q['classId'] = this.classId(); return q; }
+    if (this.auth.user()?.role !== 'SCHOOL_ADMIN') return q;
+    if (!this.branchId()) return null;
+    q['branchId'] = this.branchId();
+    return q;
+  });
 
   constructor() {
-    this.loadClasses();
+    if (!this.kinds().includes(this.kind()) && this.kinds().length) this.kind.set(this.kinds()[0]);
+    this.loadLists();
+    // Reload the day's sheet whenever the class / branch / date / kind changes.
+    effect(() => {
+      const who = this.who(), date = this.date(), kind = this.kind();
+      untracked(() => this.loadSheet(kind, date, who));
+    });
+    effect(() => {
+      const who = this.who(), tab = this.tab(), from = this.from(), to = this.to(), kind = this.kind();
+      if (tab === 'summary') untracked(() => this.loadSummary(kind, from, to, who));
+    });
   }
 
-  async loadClasses() {
+  private async loadLists() {
     try {
-      const r = await this.api.get('/school/classes', { limit: 100 });
-      this.classes.set(r.data.items || []);
-    } catch (e) {
-      this.ui.error(e);
-    } finally {
-      this.loading.set(false);
-    }
+      if (this.allowed('STUDENT', 'view')) {
+        const c = (await this.api.get('/school/classes', { limit: 100 })).data.items || [];
+        this.classes.set(c);
+        if (!this.classId() && c[0]) this.classId.set(c[0]._id);
+      }
+      if (this.allowed('STAFF', 'view') && this.auth.user()?.role === 'SCHOOL_ADMIN') {
+        const b = ((await this.api.get('/branches')).data.items || []).filter((x: any) => x.isActive !== false);
+        this.branches.set(b);
+        if (!this.branchId() && b[0]) this.branchId.set((b.find((x: any) => x.isMain) || b[0])._id);
+      }
+    } catch (e) { this.err.set(this.msg(e)); }
   }
 
-  async pickClass(id: string) {
-    this.classId.set(id);
-    this.loading.set(true);
+  setKind(k: Kind) {
+    this.kind.set(k);
+    this.sheet.set(null);
+    this.summary.set(null);
+  }
+
+  private async loadSheet(kind: Kind, date: string, who: Record<string, string> | null) {
+    if (!who || !this.kinds().includes(kind)) { this.sheet.set(null); return; }
+    this.loading.set(true); this.err.set('');
     try {
-      const r = await this.api.get('/school/students', { classId: id, limit: 100 });
-      const students = (r.data.items || []).filter((s: any) => (s.status || 'ACTIVE') === 'ACTIVE');
-      students.sort((a: any, b: any) => String(a.rollNo || a.name).localeCompare(String(b.rollNo || b.name), undefined, { numeric: true }));
-      this.rows.set(students.map((s: any) => ({ id: s._id, name: s.name, rollNo: s.rollNo, status: 'PRESENT' as Status })));
+      const d = (await this.api.get('/school/attendance', { type: kind, date, ...who })).data;
+      d.people = [...(d.people || [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
+      this.sheet.set(d);
+      this.marks.set(Object.fromEntries(d.people.filter((p: Person) => p.status).map((p: Person) => [p.personId, p.status])));
     } catch (e) {
-      this.ui.error(e);
-      this.rows.set([]);
-    } finally {
-      this.loading.set(false);
-    }
+      this.sheet.set(null); this.err.set(this.msg(e));
+    } finally { this.loading.set(false); }
   }
 
-  setStatus(id: string, status: Status) {
-    this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, status } : r)));
+  private async loadSummary(kind: Kind, from: string, to: string, who: Record<string, string> | null) {
+    if (!who) return;
+    this.summary.set(null);
+    try {
+      const q: any = { type: kind, from, to };
+      if (kind === 'STUDENT') q.classId = who['classId'];
+      this.summary.set((await this.api.get('/school/attendance/summary', q)).data.summary || {});
+    } catch (e) { this.summary.set({}); this.err.set(this.msg(e)); }
   }
+  protected sum(p: Person) { return this.summary()?.[p.personId] || { total: 0 }; }
 
-  markAll(status: Status) {
-    this.rows.update((rows) => rows.map((r) => ({ ...r, status })));
-  }
+  mark(id: string, s: Status) { this.marks.update((m) => ({ ...m, [id]: s })); }
+  setAll(s: Status) { this.marks.set(Object.fromEntries(this.people().map((p) => [p.personId, s]))); }
 
-  async submit() {
-    const cls = this.classes().find((c) => c._id === this.classId());
-    if (!cls) return;
-    this.saving.set(true);
+  async save() {
+    const sh = this.sheet();
+    if (!sh) return;
+    if (this.unmarked()) { this.err.set(`Mark everyone before saving (${this.unmarked()} not marked). Tip: tap “All present” first.`); return; }
+    this.saving.set(true); this.err.set('');
     try {
       await this.api.post('/school/attendance/mark', {
-        type: 'STUDENT',
-        date: this.date(),
-        classId: cls._id,
-        branchId: cls.branchId,
-        records: this.rows().map((r) => ({ personId: r.id, status: r.status })),
+        type: this.kind(), date: this.date(), classId: sh.classId || undefined, branchId: sh.branchId,
+        records: this.people().map((p) => ({ personId: p.personId, status: this.marks()[p.personId] })),
       });
-      await this.ui.toast('Attendance saved', 'success');
-    } catch (e) {
-      this.ui.error(e);
-    } finally {
-      this.saving.set(false);
-    }
+      await this.ui.toast(`Attendance saved for ${this.date()}`, 'success');
+      await this.loadSheet(this.kind(), this.date(), this.who());
+    } catch (e) { this.err.set(this.msg(e)); } finally { this.saving.set(false); }
   }
+
+  private msg(e: any) { return e?.error?.message || e?.message || 'Something went wrong.'; }
 }

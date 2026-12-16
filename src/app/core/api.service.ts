@@ -118,7 +118,7 @@ export class ApiService {
   put<T = any>(path: string, body?: unknown) {
     return this.request<T>(path, { method: 'PUT', body: body ?? {} });
   }
-  delete<T = any>(path: string) {
-    return this.request<T>(path, { method: 'DELETE' });
+  delete<T = any>(path: string, body?: unknown) {
+    return this.request<T>(path, { method: 'DELETE', ...(body !== undefined ? { body } : {}) });
   }
 }

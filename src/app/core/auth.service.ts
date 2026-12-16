@@ -22,6 +22,8 @@ export class AuthService {
   private nav = inject(NavController);
 
   readonly user = signal<User | null>(null);
+  /** Run before signing out while still signed in (e.g. remove this phone from notifications). */
+  readonly beforeSignOut: (() => Promise<void>)[] = [];
   /** Modules unlocked by the school's subscription plan. */
   readonly modules = signal<Set<string>>(new Set());
   /** What this role may do per module (view / create / edit / delete), from the school's role settings. */
@@ -119,6 +121,7 @@ export class AuthService {
   }
 
   async logout(): Promise<void> {
+    for (const hook of this.beforeSignOut) await hook().catch(() => {});
     try {
       await this.api.post('/auth/logout');
     } catch {

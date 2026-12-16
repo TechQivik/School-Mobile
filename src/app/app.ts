@@ -54,10 +54,10 @@ interface Link { title: string; url: string; icon: string; }
               }
             </ion-list>
 
-            @if (modules().length) {
-              <div class="section">Modules</div>
+            @for (g of moduleGroups(); track g.label) {
+              <div class="section">{{ g.label }}</div>
               <ion-list lines="none">
-                @for (p of modules(); track p.url) {
+                @for (p of g.items; track p.url) {
                   <ion-menu-toggle [autoHide]="false">
                     <ion-item class="nav" [routerLink]="p.url" routerLinkActive="active" detail="false" button>
                       <span slot="start" class="ico" [style.background]="tone(p.title).bg" [style.color]="tone(p.title).fg"><ion-icon [name]="p.icon" /></span>
@@ -170,5 +170,21 @@ export class App {
     const u = this.auth.user();
     if (!u || u.role === 'SUPER_ADMIN') return [];
     return visibleModules(u.role, this.auth.modules(), this.auth.permissions()).map((m) => ({ title: m.title, url: `/m/${m.key}`, icon: m.icon }));
+  });
+  /** Same menu groups as the website (People, Academics, Operations, School life). */
+  protected moduleGroups = computed(() => {
+    const groups: [string, string[]][] = [
+      ['People', ['students', 'teachers', 'parents', 'admissions']],
+      ['Academics', ['academic-years', 'classes', 'groups', 'subjects', 'homework', 'daily-activities', 'leaves', 'exams', 'timetable']],
+      ['Operations', ['fee-structures', 'fee-invoices', 'transport', 'payroll', 'inventory', 'notifications', 'meetings']],
+      ['School life', ['events', 'certificates', 'portfolio', 'extra-curricular']],
+    ];
+    const all = this.modules();
+    const keyOf = (l: Link) => l.url.replace('/m/', '');
+    const out = groups.map(([label, keys]) => ({ label, items: keys.map((k) => all.find((l) => keyOf(l) === k)).filter((l): l is Link => !!l) })).filter((g) => g.items.length);
+    const used = new Set(groups.flatMap((g) => g[1]));
+    const rest = all.filter((l) => !used.has(keyOf(l)));
+    if (rest.length) out.push({ label: 'More', items: rest });
+    return out;
   });
 }

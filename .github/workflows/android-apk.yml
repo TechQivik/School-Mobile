@@ -51,6 +51,21 @@ jobs:
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
 
+      # Phone notifications: Firebase settings come from the repository secret GOOGLE_SERVICES_JSON
+      # (Settings -> Secrets and variables -> Actions). Without it the app builds without notifications.
+      - name: Firebase settings (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            # tells the app that this APK can receive notifications (see src/app/core/push.service.ts)
+            echo '{"push":true}' > android/app/src/main/assets/public/push.json
+            node -e "const j=require('./android/app/google-services.json'); const ok=(j.client||[]).some(c=>c.client_info?.android_client_info?.package_name==='com.techqivik.smartschool'); if(!ok){console.error('google-services.json is not for com.techqivik.smartschool');process.exit(1)} console.log('Firebase project:', j.project_info.project_id)"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON secret not set - phone notifications are switched off in this APK."
+          fi
+
       - name: App icon and splash screen (TechQivik logo from the assets folder)
         run: npx -y @capacitor/assets@4 generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#0b1740'
 
@@ -61,19 +76,19 @@ jobs:
           ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk SmartSchoolAI-v1.1.${{ github.run_number }}.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk SmartSchoolAI-v1.5.${{ github.run_number }}.apk
 
       - name: Save APK as a workflow artifact
         uses: actions/upload-artifact@v7
         with:
           name: SmartSchoolAI-apk
-          path: SmartSchoolAI-v1.1.${{ github.run_number }}.apk
+          path: SmartSchoolAI-v1.5.${{ github.run_number }}.apk
 
       - name: Publish APK as a GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.1.${{ github.run_number }}
-          name: Smart School AI v1.1.${{ github.run_number }}
+          tag_name: v1.5.${{ github.run_number }}
+          name: Smart School AI v1.5.${{ github.run_number }}
           body: Android test build (debug-signed). Download the .apk below and open it on your phone to install.
-          files: SmartSchoolAI-v1.1.${{ github.run_number }}.apk
+          files: SmartSchoolAI-v1.5.${{ github.run_number }}.apk
           prerelease: true

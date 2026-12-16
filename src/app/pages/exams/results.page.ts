@@ -44,6 +44,11 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
                   @if (me.rank) { <div class="meta">Rank {{ me.rank }} of {{ me.outOf }} · class average {{ d().stats?.classAverage }}%</div> }
                 </div>
                 <button class="btn" [disabled]="busy()" (click)="card(me.studentId, me.name)">{{ busy() ? 'Preparing…' : 'Download report card' }}</button>
+                @if (e.acknowledgement) {
+                  <div class="ok">✓ Report card acknowledged by {{ e.acknowledgement.parentName }} on {{ ackDate(e.acknowledgement.acknowledgedAt) }}</div>
+                } @else if (isParent()) {
+                  <button class="btn alt" [disabled]="busy()" (click)="acknowledge(e, me.studentId)">I have seen this report card</button>
+                }
               }
             }
           } @empty { @if (mine()) { <div class="tq-empty">No published results yet.</div> } }
@@ -54,6 +59,9 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
             @for (e of exams(); track e._id) { <option [value]="e._id">{{ e.name }}{{ e.className ? ' – ' + e.className : '' }}</option> }
           </select>
           @if (d(); as r) {
+            @if (r.exam.classes?.length > 1) {
+              <div class="pick">@for (c of r.exam.classes; track c._id) { <button class="chip" [class.on]="c._id === r.exam.classId" (click)="pickClass(c._id)">{{ c.name }}{{ c.section ? ' ' + c.section : '' }}</button> }</div>
+            }
             <div class="kpis">
               <div class="tq-card k"><small>Pass %</small><b>{{ r.stats.passPercent ?? '—' }}{{ r.stats.passPercent === null ? '' : '%' }}</b></div>
               <div class="tq-card k"><small>Class average</small><b>{{ r.stats.classAverage ?? '—' }}{{ r.stats.classAverage === null ? '' : '%' }}</b></div>
@@ -76,7 +84,7 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
                 }
               }
               <button class="btn alt" [disabled]="busy()" (click)="card('', 'class')">{{ busy() ? 'Preparing…' : 'All report cards (PDF)' }}</button>
-              @if (isAdmin()) {
+              @if (r.exam.published ? isAdmin() : canMarks()) {
                 @if (r.exam.published) { <button class="btn alt" (click)="unpublish()">Unpublish to correct marks</button> }
                 @else { <button class="btn" (click)="publish()">Publish results to parents</button> }
               }
@@ -131,6 +139,21 @@ export class ResultsPage {
   protected open = signal('');
   protected remarks = signal<any[] | null>(null);
   protected isAdmin = computed(() => this.auth.user()?.role === 'SCHOOL_ADMIN');
+  protected isParent = computed(() => this.auth.user()?.role === 'PARENT');
+  /** Exams can cover several classes: results are shown one class at a time. */
+  private classId = '';
+  private cq() { const c = this.d()?.exam?.classId || this.classId; return c ? { classId: c } : {}; }
+  protected ackDate = (d: any) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+  async acknowledge(e: any, studentId: string) {
+    if (!(await this.ui.confirm('Acknowledge report card?', 'This tells the school you have seen this report card.', 'Acknowledge'))) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.post(`/school/exams/${e.examId}/report-card/${studentId}/acknowledge`, {});
+      this.mine.update((list) => (list || []).map((x) => (x.examId === e.examId ? { ...x, acknowledgement: r.data.acknowledgement } : x)));
+      this.ui.toast(r.message || 'Report card acknowledged', 'success');
+    } catch (err) { this.ui.error(err); } finally { this.busy.set(false); }
+  }
+  async pickClass(id: string) { this.classId = id; this.remarks.set(null); this.tab.set('r'); this.d.set(null); await this.load(); }
   protected canMarks = computed(() => { const p = this.auth.permissions()?.['MARKS']; return this.isAdmin() ? !p || p.includes('edit') : !!p?.includes('edit'); });
   protected remarksDirty = computed(() => (this.remarks() || []).some((r) => r.dirty));
 
@@ -159,12 +182,13 @@ export class ResultsPage {
   }
 
   // staff
-  async pick(id: string) { this.examId.set(id); this.d.set(null); this.remarks.set(null); this.tab.set('r'); if (id) await this.load(); }
-  async load() { this.err.set(''); try { this.d.set((await this.api.get(`/school/exams/${this.examId()}/results`)).data); } catch (e: any) { this.err.set(e.message); } }
+  async pick(id: string) { this.examId.set(id); this.classId = this.route.snapshot.queryParamMap.get('class') || ''; this.d.set(null); this.remarks.set(null); this.tab.set('r'); if (id) await this.load(); }
+  async load() { this.err.set(''); try { const d = (await this.api.get(`/school/exams/${this.examId()}/results`, this.classId ? { classId: this.classId } : {})).data; this.d.set(d); this.classId = d.exam?.classId || this.classId; } catch (e: any) { this.err.set(e.message); } }
   async card(studentId: string, name: string) {
     this.busy.set(true);
     try {
-      const path = studentId ? `/school/exams/${this.examId()}/report-card/${studentId}` : `/school/exams/${this.examId()}/report-cards`;
+      const c = this.family.isFamily() ? '' : this.d()?.exam?.classId ? `?classId=${this.d().exam.classId}` : '';
+      const path = (studentId ? `/school/exams/${this.examId()}/report-card/${studentId}` : `/school/exams/${this.examId()}/report-cards`) + c;
       const file = await this.files.downloadAndOpen(path, `report-card-${name}.pdf`, 'Report card');
       this.ui.toast(`Saved ${file}`, 'success');
     } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
@@ -172,7 +196,7 @@ export class ResultsPage {
   async publish() {
     const missing = (this.d()?.stats?.subjects || []).filter((s: any) => s.entered < this.d().stats.students).map((s: any) => s.subject);
     if (!(await this.ui.confirm('Publish results?', missing.length ? `Marks are missing in ${missing.join(', ')}. Publish anyway? Parents will see the results.` : 'Parents and students will see the results. Marks will be locked.', 'Publish'))) return;
-    try { const r = await this.api.post(`/school/exams/${this.examId()}/publish`, { force: true }); this.ui.toast(r.message, 'success'); this.load(); } catch (e) { this.ui.error(e); }
+    try { const r = await this.api.post(`/school/exams/${this.examId()}/publish`, { force: true, ...this.cq() }); this.ui.toast(r.message, 'success'); this.load(); } catch (e) { this.ui.error(e); }
   }
   async unpublish() {
     if (!(await this.ui.confirm('Unpublish results?', 'Parents will stop seeing them until you publish again.', 'Unpublish'))) return;
@@ -181,7 +205,7 @@ export class ResultsPage {
   async openRemarks() {
     this.tab.set('m');
     if (this.remarks()) return;
-    try { const r = await this.api.get(`/school/exams/${this.examId()}/remarks`); this.remarks.set(r.data.students.map((s: any) => ({ ...s, dirty: false }))); } catch (e: any) { this.err.set(e.message); this.remarks.set([]); }
+    try { const r = await this.api.get(`/school/exams/${this.examId()}/remarks`, this.cq()); this.remarks.set(r.data.students.map((s: any) => ({ ...s, dirty: false }))); } catch (e: any) { this.err.set(e.message); this.remarks.set([]); }
   }
   editRemark(i: number, v: string) { this.remarks.update((rs) => (rs || []).map((r, j) => (j === i ? { ...r, remark: v, dirty: true } : r))); }
   async aiRemarks() {
@@ -189,7 +213,7 @@ export class ResultsPage {
     if (!empty.length) { this.ui.toast('Every student already has a remark.'); return; }
     this.busy.set(true);
     try {
-      const r = await this.api.post(`/school/exams/${this.examId()}/remarks/ai`, { studentIds: empty });
+      const r = await this.api.post(`/school/exams/${this.examId()}/remarks/ai`, { ...this.cq(), studentIds: empty });
       const by = new Map<string, string>(r.data.remarks.map((x: any) => [String(x.studentId), x.remark]));
       this.remarks.update((rs) => (rs || []).map((x) => (by.has(String(x.studentId)) ? { ...x, remark: by.get(String(x.studentId)), dirty: true } : x)));
       this.ui.toast(`Qivi drafted ${by.size} remark(s). Read and edit, then save.`, 'success');
@@ -197,6 +221,6 @@ export class ResultsPage {
   }
   async saveRemarks() {
     const list = (this.remarks() || []).filter((r) => r.dirty).map((r) => ({ studentId: r.studentId, remark: r.remark }));
-    try { const r = await this.api.put(`/school/exams/${this.examId()}/remarks`, { remarks: list }); this.ui.toast(r.message, 'success'); this.remarks.update((rs) => (rs || []).map((x) => ({ ...x, dirty: false }))); } catch (e) { this.ui.error(e); }
+    try { const r = await this.api.put(`/school/exams/${this.examId()}/remarks`, { ...this.cq(), remarks: list }); this.ui.toast(r.message, 'success'); this.remarks.update((rs) => (rs || []).map((x) => ({ ...x, dirty: false }))); } catch (e) { this.ui.error(e); }
   }
 }

@@ -26,6 +26,11 @@ interface Row { studentId: string; name: string; rollNo: string; value: string; 
         </select>
         @if (err()) { <div class="err">{{ err() }}</div> }
         @if (sheet(); as s) {
+          @if (s.exam.classes?.length > 1) {
+            <div class="pick" style="margin-top:10px">
+              @for (c of s.exam.classes; track c._id) { <button class="chip" [class.on]="c._id === s.exam.classId" (click)="pickClass(c._id)">{{ c.name }}{{ c.section ? ' ' + c.section : '' }}</button> }
+            </div>
+          }
           <div class="pick" style="margin-top:10px">
             @for (x of s.schedule; track x.subjectId) { <button class="chip" [class.on]="x.subjectId === s.subject?.subjectId" (click)="pickSubject(x.subjectId)">{{ x.subject }}<small>{{ x.entered }}/{{ rows().length }}</small></button> }
           </div>
@@ -90,7 +95,14 @@ export class MarksPage {
   set(i: number, patch: Partial<Row>) { this.rows.update((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch, dirty: true } : r))); }
   next(i: number) { (document.getElementById(`mk-${i + 1}`) as HTMLInputElement | null)?.focus(); }
 
-  async pickExam(id: string) { this.examId.set(id); this.sheet.set(null); if (id) await this.load(); }
+  /** Exams can cover several classes: marks are entered one class at a time. */
+  private classId = '';
+  async pickExam(id: string) { this.examId.set(id); this.classId = this.route.snapshot.queryParamMap.get('class') || ''; this.sheet.set(null); if (id) await this.load(); }
+  async pickClass(id: string) {
+    if (this.dirty() && !(await this.ui.confirm('Unsaved marks', 'Leave this class without saving?', 'Leave'))) return;
+    this.classId = id;
+    await this.load(this.sheet()?.subject?.subjectId);
+  }
   async pickSubject(sid: string) {
     if (this.dirty() && !(await this.ui.confirm('Unsaved marks', 'Leave this subject without saving?', 'Leave'))) return;
     await this.load(sid);
@@ -98,8 +110,9 @@ export class MarksPage {
   async load(subjectId?: string) {
     this.err.set('');
     try {
-      const r = await this.api.get(`/school/exams/${this.examId()}/marks-sheet`, subjectId ? { subjectId } : {});
+      const r = await this.api.get(`/school/exams/${this.examId()}/marks-sheet`, { ...(subjectId ? { subjectId } : {}), ...(this.classId ? { classId: this.classId } : {}) });
       this.sheet.set(r.data);
+      this.classId = r.data.exam?.classId || this.classId;
       this.rows.set(r.data.students.map((s: any) => ({ studentId: s.studentId, name: s.name, rollNo: s.rollNo, value: s.marks ?? '', absent: !!s.absent, saved: !!s.saved, dirty: false })));
     } catch (e: any) { this.err.set(e.message); }
   }
@@ -109,7 +122,7 @@ export class MarksPage {
     if (!entries.length) { this.ui.toast('Nothing new to save.'); return; }
     this.busy.set(true);
     try {
-      const r = await this.api.post('/school/marks', { examId: this.examId(), subjectId: this.sheet().subject.subjectId, entries });
+      const r = await this.api.post('/school/marks', { examId: this.examId(), classId: this.sheet().exam?.classId, subjectId: this.sheet().subject.subjectId, entries });
       this.ui.toast(r.message, 'success');
       await this.load(this.sheet().subject.subjectId);
     } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }

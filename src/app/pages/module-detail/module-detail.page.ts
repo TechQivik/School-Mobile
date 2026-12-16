@@ -8,12 +8,12 @@ import { ApiService } from '../../core/api.service';
 import { AiService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
-import { REF_KEYS, REF_SOURCES, RecordAction, can, findModule, formatValue, labelFor, recordTitle, refSourcesOf, showField } from '../../core/modules';
+import { REF_KEYS, REF_SOURCES, RecordAction, can, display, findModule, formatValue, labelFor, recordTitle, refSourcesOf, showField } from '../../core/modules';
 import { NamesService } from '../../core/names.service';
 import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 
-const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy']);
+const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_']);
 
 @Component({
   selector: 'app-module-detail',
@@ -174,19 +174,27 @@ export class ModuleDetailPage {
     const out: { key: RecordAction; label: string; icon: string; primary?: boolean }[] = [];
     if (!it || !m) return out;
     const has = (a: RecordAction) => m.actions?.includes(a);
-    if (has('pdf')) out.push({ key: 'pdf', label: 'Download invoice (PDF)', icon: 'download-outline' });
     const perms = this.auth.permissions(), staff = admin || this.role() === 'TEACHER';
+    if (has('pdf')) out.push({ key: 'pdf', label: 'Download invoice (PDF)', icon: 'download-outline' });
+    if (has('report-payment') && this.role() === 'PARENT' && it.status !== 'PAID') out.push({ key: 'report-payment', label: 'I have paid – tell the school', icon: 'checkmark-done-outline', primary: true });
+    if (has('cert-view') && staff) out.push({ key: 'cert-view', label: 'View certificate', icon: 'eye-outline', primary: true });
+    if (has('cert-pdf') && staff) out.push({ key: 'cert-pdf', label: 'Download certificate (PDF)', icon: 'download-outline' });
+    if (has('route-students') && staff) out.push({ key: 'route-students', label: 'Students on this route', icon: 'people-outline' });
+    // Publishing results follows the Marks "Edit" setting (teachers can be allowed to publish too).
+    const marksEdit = admin ? !perms?.['MARKS'] || perms['MARKS'].includes('edit') : !!perms?.['MARKS']?.includes('edit');
+    if (has('publish') && !it.published && staff && marksEdit) out.push({ key: 'publish', label: 'Publish results', icon: 'megaphone-outline', primary: true });
     if (has('marks') && staff && !it.published && (admin ? !perms?.['MARKS'] || perms['MARKS'].includes('view') : !!perms?.['MARKS']?.includes('view'))) out.push({ key: 'marks', label: 'Enter marks', icon: 'create-outline', primary: true });
     if (has('results') && (staff || it.published)) out.push({ key: 'results', label: staff ? 'Results & report cards' : 'Result & report card', icon: 'ribbon-outline' });
     // Same rule as the website: buttons that change data need Edit under User roles (Download needs only View).
     if (!admin || !can(this.role(), perms, m, 'edit')) return out;
     if (has('enroll') && it.status === 'APPROVED') out.push({ key: 'enroll', label: 'Enroll as student', icon: 'person-add-outline', primary: true });
-    if (has('publish') && !it.published) out.push({ key: 'publish', label: 'Publish results', icon: 'megaphone-outline', primary: true });
     if (has('generate')) out.push({ key: 'generate', label: 'Generate invoices', icon: 'receipt-outline', primary: true });
     if (has('pay') && it.status !== 'PAID') out.push({ key: 'pay', label: 'Record payment', icon: 'cash-outline', primary: true });
+    if (has('review-payments') && (it.payments || []).some((p: any) => p.approvalStatus === 'PENDING')) out.push({ key: 'review-payments', label: 'Payments reported by parent', icon: 'notifications-outline', primary: true });
+    if (has('route-invoices')) out.push({ key: 'route-invoices', label: 'Generate transport invoices', icon: 'receipt-outline' });
     return out;
   });
-  protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && (this.role() === 'SCHOOL_ADMIN' || this.role() === 'TEACHER') && can(this.role(), this.perms(), this.mod, 'edit'));
+  protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && this.role() === 'SCHOOL_ADMIN' && can(this.role(), this.perms(), this.mod, 'edit'));
   protected canSignHomework = computed(() => this.mod?.key === 'homework' && (this.role() === 'SCHOOL_ADMIN' || (this.role() === 'PARENT' && this.unsignedKids().length > 0)));
   /** Parent's children in this homework's class who have not signed yet. */
   private unsignedKids = computed(() => {
@@ -210,7 +218,8 @@ export class ModuleDetailPage {
     const it = this.item();
     if (!it || !this.mod) return [];
     const ordered = [...this.mod.fields.map((f) => f.key), ...Object.keys(it)];
-    return [...new Set(ordered)].filter((k) => !HIDDEN.has(k) && k !== this.mod!.titleField && k !== this.mod!.badgeField && k !== 'createdAt' && k in it);
+    const virtual = this.mod.key === 'fee-invoices' ? ['balance'] : [];
+    return [...new Set([...ordered, ...virtual])].filter((k) => !HIDDEN.has(k) && k !== this.mod!.titleField && k !== this.mod!.badgeField && k !== 'createdAt' && (k in it || virtual.includes(k)));
   });
 
   /** Shows names instead of raw ids (the parent's own child, or the linked class / student / subject …). */
@@ -221,9 +230,8 @@ export class ModuleDetailPage {
       const c = this.family.children().find((x) => String(x.classId) === String(v) && x.className);
       if (c) return c.className!;
     }
-    if (REF_KEYS[k] || k === 'startTime' || k === 'endTime' || k === 'day' || k === 'applicantType' || k === 'applicantName') return showField(k, v, this.names());
-    if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}`).join('\n') : '—';
-    return this.fmt(v);
+    if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}${p.approvalStatus === 'PENDING' ? ' · waiting for school' : p.approvalStatus === 'REJECTED' ? ' · rejected' : ''}`).join('\n') : '—';
+    return display(this.mod, k, this.item(), this.names());
   }
 
   /** Repeating rows (exam subjects, fee components) shown one per line. */
@@ -256,6 +264,7 @@ export class ModuleDetailPage {
     try {
       const r = await this.api.get(`/school/${this.mod.path}/${this.id}`);
       this.item.set(r.data.item);
+      if (this.mod.key === 'notifications') this.api.patch(`/school/notifications/${this.id}/read`, {}).catch(() => {}); // mark as read
       this.loadNames();
     } catch (e: any) {
       this.error.set(e.message);
@@ -300,8 +309,71 @@ export class ModuleDetailPage {
       }
       return;
     }
+    if (key === 'cert-view' || key === 'cert-pdf') {
+      this.acting.set(true);
+      try {
+        const name = await this.files.downloadAndOpen(`/school/certificates/${this.id}/pdf${key === 'cert-view' ? '?inline=1' : ''}`, 'certificate.pdf', this.titleText() || 'Certificate');
+        if (key === 'cert-pdf') await this.ui.toast(`Saved ${name}`, 'success');
+      } catch (e) {
+        this.ui.error(e);
+      } finally {
+        this.acting.set(false);
+      }
+      return;
+    }
+    if (key === 'route-students') {
+      try {
+        const r = await this.api.get(`/school/transport-routes/${this.id}/students`);
+        const list = r.data.items || [];
+        await this.ui.alert(`${list.length} student${list.length === 1 ? '' : 's'} on ${it.name}`,
+          list.length ? list.map((x: any) => `${x.name} (${x.admissionNo})${x.className ? ' · ' + x.className : ''}${x.parentPhone ? ' · ' + x.parentPhone : ''}`).join('\n')
+            : 'No active students use this route yet. Choose the route on each student’s record.');
+      } catch (e) {
+        this.ui.error(e);
+      }
+      return;
+    }
     let req: Promise<any> | null = null;
-    if (key === 'enroll') {
+    if (key === 'route-invoices') {
+      const term = it.billingType === 'TERM';
+      let body: any = { billingType: it.billingType || 'MONTHLY' };
+      if (term) {
+        const t = await this.ui.choose('Bill which term?', [['TERM_1', 'Term 1'], ['TERM_2', 'Term 2'], ['TERM_3', 'Term 3']].map(([value, text]) => ({ text, value })));
+        if (!t) return;
+        body.term = t;
+      } else {
+        const now = new Date();
+        const v = await this.ui.form('Generate transport invoices', [{ name: 'month', label: 'Month to bill *', type: 'month', value: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` }], 'Generate',
+          `Creates a ₹${Number(it.monthlyFee || 0).toLocaleString('en-IN')} invoice for every student on this route.`);
+        if (!v) return;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v['month'] || '')) return this.ui.toast('Choose the month to bill.', 'danger');
+        body.month = v['month'];
+      }
+      req = this.api.post(`/school/transport-routes/${this.id}/invoices`, body);
+    } else if (key === 'review-payments') {
+      const pending = (it.payments || []).filter((p: any) => p.approvalStatus === 'PENDING');
+      const pay = pending.length === 1 ? pending[0] : await this.ui.choose('Which payment?', pending.map((p: any) => ({ text: `₹${p.amount} · ${p.mode || ''}${p.ref ? ' · Ref ' + p.ref : ''}`, value: p })));
+      if (!pay) return;
+      const decision = await this.ui.choose(`₹${Number(pay.amount).toLocaleString('en-IN')} · ${pay.mode || ''}${pay.ref ? ' · Ref ' + pay.ref : ''}`,
+        [{ text: 'Confirm received', value: 'APPROVED' }, { text: 'Reject', value: 'REJECTED', role: 'destructive' as const }]);
+      if (!decision) return;
+      if (!(await this.ui.confirm(decision === 'APPROVED' ? 'Confirm payment received?' : 'Reject this payment report?', decision === 'APPROVED' ? 'A receipt will be added to this invoice.' : 'The parent will see it was rejected.', decision === 'APPROVED' ? 'Confirm' : 'Reject'))) return;
+      req = this.api.patch(`/school/fee-invoices/${this.id}/payments/${pay._id}/decision`, { status: decision });
+    } else if (key === 'report-payment') {
+      const pending = (it.payments || []).filter((p: any) => p.approvalStatus === 'PENDING').reduce((n: number, p: any) => n + Number(p.amount || 0), 0);
+      const due = Math.max(0, (it.amount || 0) - (it.discount || 0) - (it.paid || 0) - pending);
+      if (!due) return this.ui.toast('A payment for the full balance is already waiting for the school to confirm.', 'medium');
+      const v = await this.ui.form('Tell the school you paid', [
+        { name: 'amount', label: 'Amount paid (₹) *', type: 'number', value: due },
+        { name: 'ref', label: 'UPI / transaction reference (optional)' },
+      ], 'Next', `Balance: ₹${due.toLocaleString('en-IN')}. The school will confirm it.`);
+      if (!v) return;
+      const amount = Number(v['amount']);
+      if (!(amount > 0) || amount > due) return this.ui.toast(`Enter an amount up to ₹${due.toLocaleString('en-IN')}.`, 'danger');
+      const mode = await this.ui.choose('Paid by', ['UPI', 'ONLINE', 'CARD', 'CASH'].map((m) => ({ text: m, value: m })));
+      if (!mode) return;
+      req = this.api.post(`/school/fee-invoices/${this.id}/report-payment`, { amount, mode, ...(v['ref'] ? { ref: v['ref'] } : {}) });
+    } else if (key === 'enroll') {
       const classes = this.api.peek(REF_SOURCES.classes.path, { limit: 100 }) || (await this.api.get(REF_SOURCES.classes.path, { limit: 100 }).catch(() => null));
       const list = classes?.data?.items || [];
       if (!list.length) return this.ui.toast(REF_SOURCES.classes.empty, 'danger');
@@ -334,7 +406,7 @@ export class ModuleDetailPage {
     this.acting.set(true);
     try {
       const r = await req;
-      const msg = key === 'pay' && r?.data?.receiptNo ? `Payment recorded. Receipt ${r.data.receiptNo}` : r?.message || ({ enroll: 'Student enrolled', publish: 'Results published', generate: 'Invoices generated', pay: 'Payment recorded', 'decide-leave': 'Done', pdf: 'Saved' } as Record<string, string>)[key];
+      const msg = key === 'pay' && r?.data?.receiptNo ? `Payment recorded. Receipt ${r.data.receiptNo}` : r?.message || ({ enroll: 'Student enrolled', publish: 'Results published', generate: 'Invoices generated', pay: 'Payment recorded', 'route-invoices': 'Invoices generated', 'review-payments': 'Saved', 'report-payment': 'Sent to the school for confirmation' } as Record<string, string>)[key] || 'Done';
       await this.ui.toast(msg, 'success');
       this.load();
     } catch (e) {

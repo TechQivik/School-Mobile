@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSpinner, IonTitle, IonToolbar,
 } from '@ionic/angular';
@@ -19,25 +19,26 @@ import { initials, tint } from '../../core/format';
     <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="load().then(() => $any($event.target).complete())"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
-        <p class="hint">One school, many campuses. Tap a branch to edit, switch it off or delete it.</p>
+        <p class="hint">Your main branch and its sub branches. Sub branches belong to the same school, so they need no separate school account. Tap a branch to edit it or add a sub branch.</p>
         @if (loading()) { <div class="tq-empty"><ion-spinner /></div> }
-        @for (b of items(); track b._id) {
-          <button class="row tq-card" (click)="open(b)">
+        @for (b of tree(); track b._id) {
+          <button class="row tq-card" [class.sub]="!!b.parentBranchId" (click)="open(b)">
             <span class="tq-avatar" [style.background]="tone(b.name).bg" [style.color]="tone(b.name).fg">{{ ini(b.name) }}</span>
-            <span class="grow"><b>{{ b.name }}</b><small>{{ b.code }}{{ b.city ? ' · ' + b.city : '' }}</small></span>
-            @if (b.isMain) { <span class="tq-chip">Main</span> }
+            <span class="grow"><b>{{ b.name }}</b><small>{{ b.code }}{{ b.parentBranchId ? ' · sub branch of ' + nameOf(b.parentBranchId) : subsOf(b._id).length ? ' · ' + subsOf(b._id).length + ' sub branch(es)' : '' }}{{ b.incharge ? ' · ' + b.incharge : '' }}{{ b.city ? ' · ' + b.city : '' }}</small></span>
+            @if (!b.parentBranchId) { <span class="tq-chip">Main</span> }
             <span [class]="'tq-chip ' + (b.isActive === false ? 'off' : 'on')">{{ b.isActive === false ? 'Inactive' : 'Active' }}</span>
           </button>
         }
       </div>
       @if (may('create')) {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-          <ion-fab-button (click)="add()" aria-label="Add branch"><ion-icon name="add-outline" /></ion-fab-button>
+          <ion-fab-button (click)="add()" aria-label="Add sub branch"><ion-icon name="add-outline" /></ion-fab-button>
         </ion-fab>
       }
     </ion-content>
   `,
   styles: `
+    .row.sub { margin-left: 22px; background: #fafcff; }
     .hint { font-size: 13.5px; color: var(--tq-muted); margin: 0 2px 12px; }
     .row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; text-align: left; font: inherit; color: var(--tq-text); }
     .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -69,15 +70,28 @@ export class BranchesPage {
     }
   }
 
-  async add() {
-    const v = await this.ui.form('Add branch', [
-      { name: 'name', label: 'Branch name *' }, { name: 'code', label: 'Branch code *' }, { name: 'city', label: 'City' }, { name: 'address', label: 'Address' },
-    ]);
+  /** Main branches first, each followed by its sub branches (same as the website). */
+  protected mains = computed(() => this.items().filter((b) => !b.parentBranchId).sort((a, b) => (Number(!!b.isMain) - Number(!!a.isMain)) || String(a.name).localeCompare(String(b.name))));
+  protected subsOf = (id: string) => this.items().filter((b) => String(b.parentBranchId) === String(id));
+  protected tree = computed(() => this.mains().flatMap((m) => [m, ...this.subsOf(m._id)]));
+  protected nameOf = (id: string) => this.items().find((b) => String(b._id) === String(id))?.name || '—';
+
+  async add(parent?: any) {
+    let main = parent;
+    if (!main) {
+      const mains = this.mains();
+      main = mains.length === 1 ? mains[0] : await this.ui.choose('Add a sub branch under which main branch?', mains.map((m) => ({ text: m.name, value: m })));
+      if (!main) return;
+    }
+    const v = await this.ui.form('Add sub branch', [
+      { name: 'name', label: 'Sub branch name *' }, { name: 'code', label: 'Branch code *' }, { name: 'incharge', label: 'In-charge (principal / coordinator)' },
+      { name: 'phone', label: 'Phone' }, { name: 'city', label: 'City' }, { name: 'address', label: 'Address' },
+    ], 'Create', `Created inside your school, under ${main.name}.`);
     if (!v) return;
     if (!v['name'] || !v['code']) return this.ui.toast('Branch name and code are required', 'danger');
     try {
-      await this.api.post('/school/branches', v);
-      await this.ui.toast('Branch created', 'success');
+      await this.api.post('/school/branches', { ...v, parentBranchId: main._id });
+      await this.ui.toast('Sub branch created under its main branch', 'success');
       this.load();
     } catch (e) {
       this.ui.error(e);
@@ -87,13 +101,16 @@ export class BranchesPage {
   async open(b: any) {
     const opts: { text: string; value: string; role?: 'destructive' }[] = [];
     if (this.may('edit')) opts.push({ text: 'Edit', value: 'edit' });
+    if (!b.parentBranchId && this.may('create')) opts.push({ text: 'Add sub branch', value: 'sub' });
     if (!b.isMain && this.may('edit')) opts.push({ text: b.isActive === false ? 'Activate' : 'Deactivate', value: 'toggle' });
     if (!b.isMain && this.may('delete')) opts.push({ text: 'Delete', value: 'delete', role: 'destructive' });
     if (!opts.length) return;
     const a = await this.ui.choose(b.name, opts);
+    if (a === 'sub') return this.add(b);
     try {
       if (a === 'edit') {
-        const v = await this.ui.form(`Edit ${b.name}`, [{ name: 'name', label: 'Branch name *', value: b.name }, { name: 'city', label: 'City', value: b.city || '' }, { name: 'address', label: 'Address', value: b.address || '' }], 'Save', `Code ${b.code} cannot be changed.`);
+        const v = await this.ui.form(`Edit ${b.name}`, [{ name: 'name', label: 'Branch name *', value: b.name }, { name: 'incharge', label: 'In-charge', value: b.incharge || '' }, { name: 'phone', label: 'Phone', value: b.phone || '' },
+          { name: 'city', label: 'City', value: b.city || '' }, { name: 'address', label: 'Address', value: b.address || '' }], 'Save', `Code ${b.code} cannot be changed.`);
         if (!v) return;
         if (!v['name']) return this.ui.toast('Branch name is required', 'danger');
         await this.api.patch(`/branches/${b._id}`, v);

@@ -36,11 +36,26 @@ const inr = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
           <div class="tq-card tq-pad"><app-bars [rows]="classRows()" /></div>
           <div class="tq-section-title">Admissions</div>
           <div class="tq-card tq-pad"><app-bars [rows]="admRows()" color="linear-gradient(90deg,#a78bfa,#7c3aed)" /></div>
+          @if (r().academicByClass?.length) {
+            <div class="tq-section-title">Academic performance by class</div>
+            @for (x of r().academicByClass; track x.label) {
+              <div class="tq-card crow"><b>{{ x.label }}</b>
+                <span>{{ x.students }} students · average {{ x.averagePercentage == null ? '—' : x.averagePercentage + '%' }} · pass {{ x.passRate == null ? '—' : x.passRate + '%' }}{{ x.exams != null ? ' · ' + x.exams + ' exam(s)' : '' }}</span></div>
+            }
+          }
+          @if (r().activitiesByClass?.length) {
+            <div class="tq-section-title">Activities by class</div>
+            @for (x of r().activitiesByClass; track x.label) {
+              <div class="tq-card crow"><b>{{ x.label }}</b>
+                <span>{{ x.dailyActivities }} daily activities · {{ x.achievements }} achievements{{ cats(x.categories) ? ' · ' + cats(x.categories) : '' }}</span></div>
+            }
+          }
         }
       </div>
     </ion-content>
   `,
   styles: `
+    .crow { padding: 12px 14px; margin-bottom: 8px; display: grid; gap: 3px; } .crow span { font-size: 13px; color: var(--tq-muted); }
     .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .k { padding: 14px; } .k small { display: block; font-size: 12px; color: var(--tq-muted); } .k b { font-size: 22px; letter-spacing: -0.5px; }
     .err { color: #b45309; }
@@ -55,6 +70,7 @@ export class SchoolReportsPage {
     return f ? [{ label: 'Billed', value: f.billed, text: inr(f.billed) }, { label: 'Collected', value: f.collected, text: inr(f.collected) }, { label: 'Due', value: f.due, text: inr(f.due) }] : [];
   });
   protected classRows = computed(() => (this.r()?.studentsByClass || []).map((c: any) => ({ label: `${c.label}${c.board ? ' · ' + c.board : ''}`, value: c.students })));
+  protected cats = (c: Record<string, number> = {}) => Object.entries(c || {}).map(([k, v]) => `${k.replaceAll('_', ' ').toLowerCase()} ${v}`).join(', ');
   protected admRows = computed(() => Object.entries(this.r()?.admissionsByStatus || {}).map(([k, v]) => ({ label: k, value: v as number })));
 
   ionViewWillEnter() {

@@ -68,6 +68,7 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
           <div class="frow">
             <div><small>Present</small><b class="ok">{{ a.today.present }}</b></div>
             <div><small>Absent</small><b class="bad">{{ a.today.absent }}</b></div>
+            @if (a.today.partial) { <div><small>One session</small><b>{{ a.today.partial }}</b></div> }
             <div><small>Classes marked</small><b>{{ a.today.classesMarked }} / {{ a.today.classes }}</b></div>
           </div>
           <div class="chart" aria-label="Attendance in the last 7 days">

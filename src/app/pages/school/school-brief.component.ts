@@ -82,6 +82,7 @@ export class SchoolBriefComponent {
     const out: Chip[] = [];
     const add = (key: string, label: string, icon: string, tone: string, sub?: string) => { if (L[key]) out.push({ key, label, icon, tone, count: L[key].length, sub }); };
     add('absentToday', 'absent today', 'person-remove-outline', 'red', F['attendance']?.presentPercent != null ? `${F['attendance'].presentPercent}% present` : undefined);
+    add('halfDay', 'present half day', 'time-outline', 'amber');
     add('notMarked', 'classes not marked', 'alert-circle-outline', 'amber');
     add('oftenAbsent', 'absent 3+ days', 'warning-outline', 'red');
     if (L['feeOverdue']) out.push({ key: 'feeOverdue', label: 'fees overdue', icon: 'wallet-outline', tone: 'amber', count: L['feeOverdue'].length, sub: F['fees'] ? `${fmtINR(F['fees'].overdueTotal)} · ${fmtINR(F['fees'].collectedToday)} today` : undefined });
@@ -118,6 +119,7 @@ export class SchoolBriefComponent {
       case 'lowStock': return `${p['quantity']} left (min ${p['min']})`;
       case 'upcomingExams': return `${p.class} · ${p['from']}${p['to'] ? '–' + p['to'] : ''}`;
       case 'notMarked': return 'attendance not marked';
+      case 'halfDay': return `${p.class} · ${p['session']}`;
       default: return p.class || '';
     }
   }

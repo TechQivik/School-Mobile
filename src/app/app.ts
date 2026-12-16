@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import {
   IonApp, IonContent, IonFooter, IonIcon, IonItem, IonLabel, IonList, IonMenu, IonMenuToggle, IonRouterOutlet, IonSplitPane,
@@ -6,6 +6,7 @@ import {
 import { addIcons } from 'ionicons';
 import * as icons from './icons';
 import { AuthService } from './core/auth.service';
+import { PushService } from './core/push.service';
 import { visibleModules } from './core/modules';
 import { adminLinks, examLinks } from './pages/school/admin-links';
 import { TabBarComponent, showTabs } from './pages/shared/tab-bar.component';
@@ -131,8 +132,15 @@ export class App {
   protected company = COMPANY;
   protected version = APP_VERSION;
 
+  private push = inject(PushService);
+
   constructor() {
     addIcons(icons);
+    // Phone notifications: after every sign-in (school logins only), ask once and register this phone.
+    effect(() => {
+      const u = this.auth.user();
+      if (u && u.role !== 'SUPER_ADMIN') untracked(() => setTimeout(() => this.push.start(), 1500));
+    });
   }
 
   protected role = computed(() => roleLabel(this.auth.user()?.role));

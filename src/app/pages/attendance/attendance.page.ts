@@ -8,16 +8,13 @@ import { initials, tint } from '../../core/format';
 import { examStyles } from '../exams/exam-common';
 
 type Kind = 'STUDENT' | 'STAFF';
-type Status = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY' | 'LEAVE';
-interface Person { personId: string; name: string; idNo?: string; status: Status | null; }
-// Same five choices and colours as the website's attendance page.
-const STATUS: { k: Status; short: string; label: string; fg: string; bg: string }[] = [
-  { k: 'PRESENT', short: 'P', label: 'Present', fg: '#15803d', bg: '#e8f8ee' },
-  { k: 'ABSENT', short: 'A', label: 'Absent', fg: '#b91c1c', bg: '#fdecec' },
-  { k: 'LATE', short: 'L', label: 'Late', fg: '#b45309', bg: '#fff5e0' },
-  { k: 'HALF_DAY', short: 'H', label: 'Half day', fg: '#6d28d9', bg: '#f0ebff' },
-  { k: 'LEAVE', short: 'LV', label: 'Leave', fg: '#1d4ed8', bg: '#e8f0ff' },
-];
+type Ses = 'PRESENT' | 'ABSENT';
+/** One person's day: the whole-day choice plus forenoon (fn) and afternoon (an) sessions — same model as the website. */
+interface Mark { mode: Ses; fn: Ses; an: Ses; }
+interface Person { personId: string; name: string; idNo?: string; status: string | null; forenoon?: Ses | null; afternoon?: Ses | null; }
+const whole = (m: Ses): Mark => ({ mode: m, fn: m, an: m });
+const kindOf = (x: Mark) => (x.fn === 'PRESENT' && x.an === 'PRESENT' ? 'PRESENT' : x.fn === 'ABSENT' && x.an === 'ABSENT' ? 'ABSENT' : 'PARTIAL');
+const TONE: Record<Ses, { fg: string; bg: string }> = { PRESENT: { fg: '#15803d', bg: '#e8f8ee' }, ABSENT: { fg: '#b91c1c', bg: '#fdecec' } };
 const MODULE: Record<Kind, string> = { STUDENT: 'STUDENT_ATTENDANCE', STAFF: 'STAFF_ATTENDANCE' };
 
 // Dates on the device's own clock (toISOString gives the UTC date, which is wrong before 5:30 AM in India).
@@ -85,7 +82,9 @@ const localToday = () => ymd(new Date());
               <p>{{ kind() === 'STUDENT' ? 'This class has no active students.' : 'Add staff members under Teachers first.' }}</p></div>
           } @else if (tab() === 'mark' && people().length) {
             <div class="counts">
-              @for (s of statuses; track s.k) { <span [style.background]="s.bg" [style.color]="s.fg">{{ s.label }} {{ counts()[s.k] }}</span> }
+              <span [style.background]="tone.PRESENT.bg" [style.color]="tone.PRESENT.fg">Present {{ counts().PRESENT }}</span>
+              <span [style.background]="tone.ABSENT.bg" [style.color]="tone.ABSENT.fg">Absent {{ counts().ABSENT }}</span>
+              <span class="one">One session {{ counts().PARTIAL }}</span>
               @if (unmarked()) { <span class="nm">Not marked {{ unmarked() }}</span> }
             </div>
             @if (sheet()?.marked) { <div class="ok">✓ Saved earlier for this day. Change and save again to update.</div> }
@@ -97,28 +96,38 @@ const localToday = () => ymd(new Date());
             @for (p of people(); track p.personId) {
               <div class="row tq-card">
                 <div class="top">
-                  <div class="tq-avatar" [style.background]="tone(p.name).bg" [style.color]="tone(p.name).fg">{{ ini(p.name) }}</div>
+                  <div class="tq-avatar" [style.background]="av(p.name).bg" [style.color]="av(p.name).fg">{{ ini(p.name) }}</div>
                   <div class="grow"><div class="name">{{ p.name }}</div>@if (p.idNo) { <div class="sub">{{ kind() === 'STUDENT' ? 'Adm no' : 'Staff ID' }} {{ p.idNo }}</div> }</div>
                 </div>
                 <div class="st" role="radiogroup" [attr.aria-label]="'Attendance for ' + p.name">
-                  @for (s of statuses; track s.k) {
-                    <button type="button" [disabled]="!canMark()" [attr.aria-pressed]="marks()[p.personId] === s.k" [attr.aria-label]="s.label"
-                      [style.background]="marks()[p.personId] === s.k ? s.fg : '#fff'" [style.border-color]="marks()[p.personId] === s.k ? s.fg : ''"
-                      [style.color]="marks()[p.personId] === s.k ? '#fff' : ''" (click)="mark(p.personId, s.k)">{{ s.short }}</button>
+                  @for (k of modes; track k) {
+                    <button type="button" class="day" [disabled]="!canMark()" [attr.aria-pressed]="marks()[p.personId]?.mode === k"
+                      [style.background]="marks()[p.personId]?.mode === k ? tone[k].fg : '#fff'" [style.border-color]="marks()[p.personId]?.mode === k ? tone[k].fg : ''"
+                      [style.color]="marks()[p.personId]?.mode === k ? '#fff' : ''" (click)="choose(p.personId, k)">{{ k === 'PRESENT' ? 'Present' : 'Absent' }}</button>
                   }
                 </div>
+                @if (marks()[p.personId]; as m) {
+                  <div class="ses">
+                    @for (x of sessions; track x.k) {
+                      <button type="button" [disabled]="!canMark()" [attr.aria-pressed]="m[x.k] === m.mode"
+                        [style.background]="m[x.k] === m.mode ? tone[m.mode].bg : '#fff'" [style.border-color]="m[x.k] === m.mode ? tone[m.mode].fg : ''"
+                        [style.color]="m[x.k] === m.mode ? tone[m.mode].fg : ''" (click)="toggle(p.personId, x.k)">{{ m[x.k] === m.mode ? '✓ ' : '' }}{{ x.label }}</button>
+                    }
+                    <span class="desc">{{ describe(m) }}</span>
+                  </div>
+                }
               </div>
             }
             @if (!canMark()) { <p class="note">You can view attendance but you do not have permission to mark it.</p> }
-            <p class="note">P Present · A Absent · L Late · H Half day · LV Leave</p>
+            <p class="note">Tap Present or Absent for the day. If the day was split, tap Forenoon or Afternoon to change that session.</p>
           } @else if (tab() === 'summary' && people().length) {
             @if (summary() === null) { <div class="tq-empty"><ion-spinner /></div> }
             @else {
-              <div class="bar"><span>Attendance % = present + late + half of half days</span></div>
+              <div class="bar"><span>Attendance % counts forenoon + afternoon of every day marked</span></div>
               @for (p of people(); track p.personId) {
                 <div class="srow tq-card">
                   <div class="grow"><div class="name">{{ p.name }}</div>
-                    <div class="sub">@if (sum(p).total) { P {{ sum(p).PRESENT || 0 }} · A {{ sum(p).ABSENT || 0 }} · L {{ sum(p).LATE || 0 }} · H {{ sum(p).HALF_DAY || 0 }} · LV {{ sum(p).LEAVE || 0 }} · {{ sum(p).total }} days } @else { No attendance in these dates }</div></div>
+                    <div class="sub">@if (sum(p).total) { Present {{ sum(p).PRESENT || 0 }} · Absent {{ sum(p).ABSENT || 0 }} · One session {{ sum(p).PARTIAL || 0 }} · FN {{ sum(p).FORENOON_PRESENT || 0 }} · AN {{ sum(p).AFTERNOON_PRESENT || 0 }} · {{ sum(p).total }} days } @else { No attendance in these dates }</div></div>
                   <b class="pct" [class.low]="sum(p).total && sum(p).percentage < 75">{{ sum(p).total ? sum(p).percentage + '%' : '—' }}</b>
                 </div>
               }
@@ -142,14 +151,19 @@ const localToday = () => ymd(new Date());
     .counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
     .counts span { font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 999px; }
     .counts .nm { background: #eef2f9; color: #475569; }
+    .counts .one { background: #fff3e0; color: #c2710c; }
     .link { background: none; border: 0; padding: 0; color: var(--tq-blue, #1447e6); font: inherit; font-weight: 700; }
     .row { padding: 10px 12px; margin-bottom: 8px; }
     .top { display: flex; align-items: center; gap: 10px; }
     .grow { flex: 1; min-width: 0; }
     .name { font-weight: 650; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { font-size: 12.5px; color: var(--tq-muted); margin-top: 2px; }
-    .st { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
-    .st button { height: 38px; border-radius: 11px; border: 1.5px solid var(--tq-border); background: #fff; font: inherit; font-weight: 750; color: #94a3b8; font-size: 13.5px; }
+    .st { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .ses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .ses button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--tq-border); background: #fff; font: inherit; font-size: 12.5px; font-weight: 700; color: #94a3b8; }
+    .ses button:disabled { opacity: 1; }
+    .desc { font-size: 12px; color: var(--tq-muted); }
+    .st button { height: 40px; border-radius: 11px; border: 1.5px solid var(--tq-border); background: #fff; font: inherit; font-weight: 750; color: #94a3b8; font-size: 13.5px; }
     .st button:disabled { opacity: 1; }
     .srow { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 8px; }
     .pct { font-size: 17px; color: #15803d; } .pct.low { color: #b91c1c; }
@@ -163,10 +177,12 @@ export class AttendancePage {
   private ui = inject(UiService);
   private route = inject(ActivatedRoute);
 
-  protected statuses = STATUS;
+  protected modes: Ses[] = ['PRESENT', 'ABSENT'];
+  protected sessions: { k: 'fn' | 'an'; label: string }[] = [{ k: 'fn', label: 'Forenoon' }, { k: 'an', label: 'Afternoon' }];
+  protected tone = TONE;
   protected today = localToday();
   protected ini = initials;
-  protected tone = tint;
+  protected av = tint;
 
   protected tab = signal<'mark' | 'summary'>('mark');
   protected kind = signal<Kind>(this.route.snapshot.data['type'] === 'STAFF' ? 'STAFF' : 'STUDENT');
@@ -178,7 +194,7 @@ export class AttendancePage {
   protected from = signal(localToday().slice(0, 8) + '01');
   protected to = signal(localToday());
   protected sheet = signal<any>(null);
-  protected marks = signal<Record<string, Status>>({});
+  protected marks = signal<Record<string, Mark>>({});
   protected summary = signal<Record<string, any> | null>(null);
   protected loading = signal(false);
   protected saving = signal(false);
@@ -196,9 +212,8 @@ export class AttendancePage {
   protected canMark = computed(() => this.allowed(this.kind(), 'create'));
   protected people = computed<Person[]>(() => this.sheet()?.people || []);
   protected counts = computed(() => {
-    const c: Record<string, number> = {};
-    for (const s of STATUS) c[s.k] = 0;
-    for (const p of this.people()) { const s = this.marks()[p.personId]; if (s) c[s]++; }
+    const c = { PRESENT: 0, ABSENT: 0, PARTIAL: 0 };
+    for (const p of this.people()) { const m = this.marks()[p.personId]; if (m) c[kindOf(m)]++; }
     return c;
   });
   protected unmarked = computed(() => this.people().filter((p) => !this.marks()[p.personId]).length);
@@ -254,7 +269,7 @@ export class AttendancePage {
       const d = (await this.api.get('/school/attendance', { type: kind, date, ...who })).data;
       d.people = [...(d.people || [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
       this.sheet.set(d);
-      this.marks.set(Object.fromEntries(d.people.filter((p: Person) => p.status).map((p: Person) => [p.personId, p.status])));
+      this.marks.set(Object.fromEntries(d.people.filter((p: Person) => p.forenoon && p.afternoon).map((p: Person) => [p.personId, { mode: p.status === 'ABSENT' ? 'ABSENT' : 'PRESENT', fn: p.forenoon!, an: p.afternoon! } as Mark])));
     } catch (e) {
       this.sheet.set(null); this.err.set(this.msg(e));
     } finally { this.loading.set(false); }
@@ -266,13 +281,16 @@ export class AttendancePage {
     try {
       const q: any = { type: kind, from, to };
       if (kind === 'STUDENT') q.classId = who['classId'];
+      else if (who['branchId']) q.branchId = who['branchId'];
       this.summary.set((await this.api.get('/school/attendance/summary', q)).data.summary || {});
     } catch (e) { this.summary.set({}); this.err.set(this.msg(e)); }
   }
   protected sum(p: Person) { return this.summary()?.[p.personId] || { total: 0 }; }
 
-  mark(id: string, s: Status) { this.marks.update((m) => ({ ...m, [id]: s })); }
-  setAll(s: Status) { this.marks.set(Object.fromEntries(this.people().map((p) => [p.personId, s]))); }
+  choose(id: string, m: Ses) { this.marks.update((x) => ({ ...x, [id]: whole(m) })); }
+  toggle(id: string, k: 'fn' | 'an') { this.marks.update((x) => ({ ...x, [id]: { ...x[id], [k]: x[id][k] === 'PRESENT' ? 'ABSENT' : 'PRESENT' } })); }
+  setAll(m: Ses) { this.marks.set(Object.fromEntries(this.people().map((p) => [p.personId, whole(m)]))); }
+  protected describe(x: Mark) { const k = kindOf(x); return k === 'PRESENT' ? 'Present all day' : k === 'ABSENT' ? 'Absent all day' : x.fn === 'PRESENT' ? 'Forenoon present, afternoon absent' : 'Forenoon absent, afternoon present'; }
 
   async save() {
     const sh = this.sheet();
@@ -282,7 +300,7 @@ export class AttendancePage {
     try {
       await this.api.post('/school/attendance/mark', {
         type: this.kind(), date: this.date(), classId: sh.classId || undefined, branchId: sh.branchId,
-        records: this.people().map((p) => ({ personId: p.personId, status: this.marks()[p.personId] })),
+        records: this.people().map((p) => ({ personId: p.personId, forenoon: this.marks()[p.personId].fn, afternoon: this.marks()[p.personId].an })),
       });
       await this.ui.toast(`Attendance saved for ${this.date()}`, 'success');
       await this.loadSheet(this.kind(), this.date(), this.who());

@@ -9,6 +9,8 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { Field, REF_SOURCES, RefSource, checkField, findModule, normalizeTime, singular } from '../../core/modules';
+import { NamesService } from '../../core/names.service';
+import { FilesService } from '../../core/files.service';
 
 import { FamilyService } from '../../core/family.service';
 
@@ -29,7 +31,7 @@ import { FamilyService } from '../../core/family.service';
         <form class="tq-page" (ngSubmit)="save()">
           <div class="intro">
             <div class="ico"><ion-icon [name]="mod.icon" /></div>
-            <div><h2>{{ editId ? 'Edit' : 'Add' }} {{ one }}</h2><p>{{ loadingItem() ? 'Loading…' : 'Fields marked * are required.' }}</p></div>
+            <div><h2>{{ editId ? 'Edit' : 'Add' }} {{ one }}</h2><p>{{ loadingItem() ? 'Loading…' : (mod.intro && !editId ? mod.intro + ' ' : '') + 'Fields marked * are required.' }}</p></div>
           </div>
           <div class="tq-card tq-pad">
           @if (isAdmin && !editId && branches().length > 1) {
@@ -48,6 +50,7 @@ import { FamilyService } from '../../core/family.service';
             }
           }
           @for (f of fields; track f.key) {
+            @if (visible(f)) {
             @switch (f.type) {
               @case ('ref') {
                 @if (refs()[f.ref!] === undefined) {
@@ -55,13 +58,16 @@ import { FamilyService } from '../../core/family.service';
                 } @else if (refs()[f.ref!]!.length) {
                   <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
                     [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key">
-                    @for (o of refs()[f.ref!]; track o._id) { <ion-select-option [value]="o._id">{{ refLabel(f, o) }}</ion-select-option> }
+                    @for (o of refOptions(f); track o._id) { <ion-select-option [value]="refValue(f, o)">{{ refLabel(f, o) }}</ion-select-option> }
                   </ion-select>
                 } @else {
                   <div class="warn small"><ion-icon name="alert-circle-outline" /><span><b>{{ f.label }}{{ f.required ? ' *' : '' }}:</b> {{ refEmpty(f) }}</span></div>
                 }
               }
               @case ('applicant') {
+                @if (isTeacher && !editId) {
+                  <div class="locked"><span>Leave for</span><b>{{ ownTeacher() ? 'You · ' + ownTeacher()!.name : ownTeacher() === null ? 'Your teacher profile is not linked to this login. Ask the school office.' : 'Loading…' }}</b></div>
+                } @else {
                 @if (editId) {
                   <div class="locked"><span>Leave for</span><b>{{ model['applicantType'] === 'STAFF' ? 'Staff' : 'Student' }} · {{ model['applicantName'] || '—' }}</b></div>
                 } @else {
@@ -112,6 +118,7 @@ import { FamilyService } from '../../core/family.service';
                   }
                 }
               }
+              }
               @case ('time') {
                 <ion-input class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked" type="time"
                   [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" [class.bad]="!!errors()[f.key]" />
@@ -140,10 +147,108 @@ import { FamilyService } from '../../core/family.service';
                   <ion-button fill="outline" size="small" class="addrow" (click)="addRow(f)"><ion-icon slot="start" name="add-outline" />Add row</ion-button>
                 </div>
               }
+              @case ('multiref') {
+                @if (refs()[f.ref!] === undefined) {
+                  <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" disabled placeholder="Loading…" />
+                } @else if (refs()[f.ref!]!.length) {
+                  <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" [multiple]="true" interface="alert" placeholder="Choose one or more"
+                    [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" [interfaceOptions]="{ header: f.label }">
+                    @for (o of refs()[f.ref!]; track o._id) { <ion-select-option [value]="o._id">{{ refLabel(f, o) }}</ion-select-option> }
+                  </ion-select>
+                } @else {
+                  <div class="warn small"><ion-icon name="alert-circle-outline" /><span><b>{{ f.label }}:</b> {{ refEmpty(f) }}</span></div>
+                }
+              }
+              @case ('month') {
+                <ion-input class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked" type="month"
+                  [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" />
+              }
+              @case ('classStudent') {
+                @if (editId) {
+                  <div class="locked"><span>{{ f.label }}</span><b>{{ studentName(model['studentId']) }}{{ model['classId'] ? ' · ' + className(model['classId']) : '' }}</b></div>
+                } @else {
+                  @if (refs()['classes']?.length === 0) {
+                    <div class="warn small"><ion-icon name="alert-circle-outline" /><span>{{ refEmptyOf('classes') }}</span></div>
+                  } @else {
+                    <ion-select class="tq-input" fill="outline" label="Class *" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                      [(ngModel)]="model['classId']" (ngModelChange)="pickClassFor(f)" name="csClass" [disabled]="refs()['classes'] === undefined">
+                      @for (c of refs()['classes'] || []; track c._id) { <ion-select-option [value]="c._id">{{ clsLabel(c) }}</ion-select-option> }
+                    </ion-select>
+                  }
+                  @if (model['classId']) {
+                    @if (classStudents() === null) {
+                      <ion-select class="tq-input" fill="outline" label="Student *" labelPlacement="floating" disabled placeholder="Loading students…" />
+                    } @else if (classStudents()!.length) {
+                      <ion-select class="tq-input" fill="outline" label="Student *" labelPlacement="floating" interface="action-sheet" placeholder="Choose"
+                        [(ngModel)]="model['studentId']" (ngModelChange)="clearErr(f.key)" name="csStudent">
+                        @for (st of classStudents(); track st._id) { <ion-select-option [value]="st._id">{{ studentLabel(st) }}</ion-select-option> }
+                      </ion-select>
+                    } @else { <div class="warn small"><ion-icon name="alert-circle-outline" /><span>No active students in this class.</span></div> }
+                  }
+                }
+              }
+              @case ('studentsMulti') {
+                <div class="grp">
+                  <div class="gl">{{ f.label }}{{ f.required ? ' *' : '' }}</div>
+                  <ion-select class="tq-input" fill="outline" label="Class" labelPlacement="floating" interface="action-sheet" placeholder="Choose a class to add students from"
+                    [(ngModel)]="pickClassId" (ngModelChange)="loadPickStudents([pickClassId])" name="smClass">
+                    @for (c of refs()['classes'] || []; track c._id) { <ion-select-option [value]="c._id">{{ clsLabel(c) }}</ion-select-option> }
+                  </ion-select>
+                  @if (pickClassId) {
+                    <div class="ticks">
+                      @if (pickStudents() === null) { <div class="muted">Loading students…</div> }
+                      @else if (!pickStudents()!.length) { <div class="muted">No students in this class.</div> }
+                      @for (st of pickStudents() || []; track st._id) {
+                        <label class="tick"><input type="checkbox" [checked]="isPicked(f.key, st._id)" (change)="togglePick(f, st._id)" /> {{ studentLabel(st) }}</label>
+                      }
+                    </div>
+                  }
+                  <div class="muted">{{ (model[f.key] || []).length }} selected{{ (model[f.key] || []).length ? ': ' + pickedNames(f.key) : '' }}</div>
+                </div>
+              }
+              @case ('invoiceStudents') {
+                <div class="grp">
+                  <div class="gl">{{ f.label }} *</div>
+                  <div class="ticks">
+                    @if (refs()['classes'] === undefined) { <div class="muted">Loading classes…</div> }
+                    @for (c of refs()['classes'] || []; track c._id) {
+                      <label class="tick"><input type="checkbox" [checked]="(model['classIds'] || []).includes(c._id)" (change)="toggleInvoiceClass(c._id)" /> {{ clsLabel(c) }}</label>
+                    }
+                  </div>
+                  @if ((model['classIds'] || []).length) {
+                    <div class="bar"><span>Students</span><button type="button" class="link" (click)="pickAllStudents(f)">{{ allPicked(f) ? 'Clear all' : 'Select all' }}</button></div>
+                    <div class="ticks">
+                      @if (pickStudents() === null) { <div class="muted">Loading students…</div> }
+                      @else if (!pickStudents()!.length) { <div class="muted">No active students in these classes.</div> }
+                      @for (st of pickStudents() || []; track st._id) {
+                        <label class="tick"><input type="checkbox" [checked]="isPicked(f.key, st._id)" (change)="togglePick(f, st._id)" /> {{ studentLabel(st) }} · {{ className(st.classId) }}</label>
+                      }
+                    </div>
+                  }
+                  <div class="muted">{{ (model['classIds'] || []).length }} class(es) · {{ (model[f.key] || []).length }} student(s) selected</div>
+                </div>
+              }
+              @case ('teacherAuto') {
+                <div class="locked"><span>{{ f.label }} *</span><b>{{ autoTeacher().text }}</b></div>
+              }
+              @case ('certs') {
+                <div class="grp">
+                  <div class="gl">{{ f.label }}</div>
+                  @for (c of savedCerts(); track c.certificateId || $index) {
+                    <div class="cert"><ion-icon name="document-attach-outline" /><span class="grow">{{ c.name }}{{ c.institution ? ' · ' + c.institution : '' }}{{ c.year ? ' · ' + c.year : '' }}</span>
+                      <button type="button" class="link" (click)="openCert(c)">Open</button><button type="button" class="link red" (click)="removeCert(c, $index)">Remove</button></div>
+                  }
+                  @for (c of newCerts(); track $index) {
+                    <div class="cert new"><ion-icon name="document-outline" /><span class="grow">{{ c.name }}{{ c.institution ? ' · ' + c.institution : '' }}{{ c.year ? ' · ' + c.year : '' }} <small>({{ c.fileName }})</small></span>
+                      <button type="button" class="link red" (click)="dropNewCert($index)">Remove</button></div>
+                  }
+                  <label class="pickfile"><input type="file" accept="application/pdf,image/jpeg,image/png" (change)="addCert($event)" hidden /><ion-icon name="add-outline" /> Add certificate (PDF, JPG or PNG, up to 4 MB)</label>
+                </div>
+              }
               @case ('select') {
                 <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet"
                   [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key">
-                  @for (o of f.options; track o) { <ion-select-option [value]="o">{{ o }}</ion-select-option> }
+                  @for (o of f.options; track o) { <ion-select-option [value]="o">{{ f.labels?.[o] || o }}</ion-select-option> }
                 </ion-select>
               }
               @case ('textarea') {
@@ -159,6 +264,7 @@ import { FamilyService } from '../../core/family.service';
                   [inputmode]="f.type === 'number' ? 'decimal' : 'text'" [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" />
               }
             }
+            }
             @if (errors()[f.key]) {
               <div class="ferr" role="alert"><ion-icon name="alert-circle-outline" />{{ errors()[f.key] }}</div>
             } @else if (f.key === 'rollNo' && rollInfo()) {
@@ -166,7 +272,7 @@ import { FamilyService } from '../../core/family.service';
                 <span>{{ rollInfo()!.text }}</span>
                 @if (rollInfo()!.next) { <button type="button" (click)="useRoll(rollInfo()!.next!)">Use {{ rollInfo()!.next }}</button> }
               </div>
-            } @else if (f.hint) {
+            } @else if (f.hint && visible(f)) {
               <div class="fhint">{{ f.hint }}</div>
             }
           }
@@ -214,6 +320,21 @@ import { FamilyService } from '../../core/family.service';
     .formerr { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 14px; font-weight: 600; line-height: 1.4; }
     .formerr ion-icon { font-size: 20px; flex: 0 0 20px; }
     ion-input.bad, ion-select.bad { --border-color: #dc2626; --highlight-color: #dc2626; }
+    .grp { margin-bottom: 14px; }
+    .gl { font-size: 13px; font-weight: 650; color: #334155; margin: 2px 2px 8px; }
+    .ticks { max-height: 240px; overflow-y: auto; border: 1px solid var(--tq-border); border-radius: 12px; padding: 6px 10px; margin-bottom: 8px; background: #fff; }
+    .tick { display: flex; align-items: center; gap: 10px; padding: 9px 2px; font-size: 14.5px; }
+    .tick + .tick { border-top: 1px solid #f1f5f9; }
+    .tick input { width: 20px; height: 20px; accent-color: var(--tq-blue); flex: 0 0 20px; }
+    .muted { font-size: 12.5px; color: var(--tq-muted); padding: 4px 2px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 650; color: #334155; margin: 4px 2px 6px; }
+    .link { background: none; border: 0; padding: 4px 6px; color: var(--tq-blue); font: inherit; font-weight: 700; font-size: 13px; }
+    .link.red { color: #dc2626; }
+    .cert { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--tq-border); border-radius: 12px; margin-bottom: 8px; font-size: 14px; }
+    .cert.new { border-style: dashed; }
+    .cert small { color: var(--tq-muted); }
+    .grow { flex: 1; min-width: 0; }
+    .pickfile { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 12px; border: 1.5px dashed var(--tq-border); border-radius: 12px; color: var(--tq-blue); font-weight: 650; font-size: 14px; }
   `,
 })
 export class ModuleFormPage {
@@ -279,14 +400,167 @@ export class ModuleFormPage {
   }
   protected refLabel = (f: Field, o: any) => REF_SOURCES[f.ref!].label(o);
   protected refEmpty = (f: Field) => REF_SOURCES[f.ref!].empty;
+  protected refEmptyOf = (src: RefSource) => REF_SOURCES[src].empty;
+  /** What a pick-list saves: the record id, or e.g. the group's name. */
+  protected refValue = (f: Field, o: any) => (REF_SOURCES[f.ref!].value ? REF_SOURCES[f.ref!].value!(o) : o._id);
+  private namesSvc = inject(NamesService);
+  private files = inject(FilesService);
+  protected isTeacher = this.auth.user()?.role === 'TEACHER';
+  /** Teachers apply for leave only for themselves (their own teacher profile). undefined = loading, null = not linked. */
+  protected ownTeacher = signal<{ _id: string; name: string } | null | undefined>(undefined);
+
+  /** Fields with showIf are shown only when they apply (e.g. Group for 11th / 12th). */
+  protected visible(f: Field) {
+    return !f.showIf || f.showIf(this.model);
+  }
+  protected className(id: any) {
+    const c = (this.refs()['classes'] || []).find((x: any) => String(x._id) === String(id));
+    return c ? REF_SOURCES.classes.label(c) : this.namesSvc.names()[String(id)] || '';
+  }
+  protected studentName(id: any) {
+    const s = [...(this.classStudents() || []), ...(this.pickStudents() || [])].find((x: any) => String(x._id) === String(id));
+    return s ? REF_SOURCES.students.label(s) : this.namesSvc.names()[String(id)] || '—';
+  }
+
+  // ---- class -> student (certificates, portfolio, extra curricular)
+  async pickClassFor(f: Field) {
+    this.model = { ...this.model, studentId: '' };
+    this.clearErr(f.key);
+    await this.loadClassStudents(this.model['classId']);
+  }
+  private async loadClassStudents(classId: string) {
+    this.classStudents.set(null);
+    if (!classId) return;
+    try {
+      const r = await this.api.get('/school/students', { classId, status: 'ACTIVE', limit: 100 });
+      if (this.model['classId'] === classId) this.classStudents.set(r.data.items || []);
+    } catch {
+      this.classStudents.set([]);
+    }
+  }
+
+  // ---- tick several students (parents: class -> students; bulk invoices: classes -> students)
+  protected pickClassId = '';
+  protected pickStudents = signal<any[] | null>(null);
+  private pickLabels = new Map<string, string>();
+  async loadPickStudents(classIds: string[]) {
+    const ids = classIds.filter(Boolean);
+    this.pickStudents.set(ids.length ? null : []);
+    if (!ids.length) return;
+    try {
+      const lists = await Promise.all(ids.map((classId) => this.api.get('/school/students', { classId, status: 'ACTIVE', limit: 100 }).then((r) => r.data.items || [])));
+      const all = lists.flat();
+      for (const st of all) this.pickLabels.set(String(st._id), REF_SOURCES.students.label(st));
+      this.pickStudents.set(all);
+    } catch {
+      this.pickStudents.set([]);
+    }
+  }
+  protected isPicked(key: string, id: string) {
+    return (this.model[key] || []).map(String).includes(String(id));
+  }
+  togglePick(f: Field, id: string) {
+    const cur: string[] = (this.model[f.key] || []).map(String);
+    this.model = { ...this.model, [f.key]: cur.includes(String(id)) ? cur.filter((x) => x !== String(id)) : [...cur, String(id)] };
+    this.clearErr(f.key);
+  }
+  protected pickedNames(key: string) {
+    return (this.model[key] || []).map((id: string) => this.pickLabels.get(String(id)) || this.namesSvc.names()[String(id)] || '…').join(', ');
+  }
+  toggleInvoiceClass(id: string) {
+    const cur: string[] = (this.model['classIds'] || []).map(String);
+    const next = cur.includes(String(id)) ? cur.filter((x) => x !== String(id)) : [...cur, String(id)];
+    this.model = { ...this.model, classIds: next, studentIds: [] };
+    this.clearErr('studentIds');
+    this.loadPickStudents(next);
+  }
+  protected allPicked(f: Field) {
+    const list = this.pickStudents() || [];
+    return !!list.length && list.every((st) => this.isPicked(f.key, st._id));
+  }
+  pickAllStudents(f: Field) {
+    this.model = { ...this.model, [f.key]: this.allPicked(f) ? [] : (this.pickStudents() || []).map((st) => String(st._id)) };
+    this.clearErr(f.key);
+  }
+
+  // ---- homework: the subject teacher (or the class teacher) is assigned automatically, like the website
+  protected autoTeacher() {
+    const cls = (this.refs()['classes'] || []).find((c: any) => String(c._id) === String(this.model['classId']));
+    const sub = (this.refs()['subjects'] || []).find((x: any) => String(x._id) === String(this.model['subjectId']));
+    const id = sub?.teacherId || cls?.classTeacherId || '';
+    const t = (this.refs()['teachers'] || []).find((x: any) => String(x._id) === String(id));
+    const text = !this.model['classId'] ? 'Choose a class first.' : !id ? 'Assign a teacher to this class or subject first.' : t ? REF_SOURCES.teachers.label(t) : this.namesSvc.names()[String(id)] || 'Loading teacher…';
+    return { id: id ? String(id) : '', text };
+  }
+  /** Subjects offered for homework / exams follow the chosen class. */
+  protected refOptions(f: Field) {
+    const list = this.refs()[f.ref!] || [];
+    if (f.ref === 'subjects' && this.mod?.key === 'homework' && this.model['classId']) return list.filter((x: any) => !x.classId || String(x.classId) === String(this.model['classId']));
+    return list;
+  }
+
+  // ---- teacher certificates
+  protected savedCerts = signal<any[]>([]);
+  protected newCerts = signal<{ name: string; institution: string; year?: number; fileName: string; contentType: string; fileBase64: string }[]>([]);
+  async addCert(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) return this.ui.toast('Choose a PDF, JPG or PNG file.', 'danger');
+    const used = this.newCerts().reduce((n, c) => n + c.fileBase64.length * 0.75, 0);
+    if (file.size > 4 * 1024 * 1024 || used + file.size > 4 * 1024 * 1024) return this.ui.toast('Certificates must be 4 MB or less in total for one teacher.', 'danger');
+    const v = await this.ui.form('Certificate details', [
+      { name: 'name', label: 'Certificate name *', value: file.name.replace(/\.[^.]+$/, '') },
+      { name: 'institution', label: 'Institution (optional)' },
+      { name: 'year', label: 'Year (optional)', type: 'number' },
+    ], 'Add', file.name);
+    if (!v) return;
+    if (!String(v['name'] || '').trim()) return this.ui.toast('Enter a certificate name.', 'danger');
+    const year = v['year'] ? Number(v['year']) : undefined;
+    if (year !== undefined && !(Number.isInteger(year) && year >= 1900 && year <= 2100)) return this.ui.toast('Enter a valid year, e.g. 2019.', 'danger');
+    const fileBase64 = await new Promise<string>((resolve, reject) => {
+      const rd = new FileReader();
+      rd.onload = () => resolve(String(rd.result).split(',')[1] || '');
+      rd.onerror = () => reject(rd.error);
+      rd.readAsDataURL(file);
+    });
+    this.newCerts.update((l) => [...l, { name: String(v['name']).trim(), institution: String(v['institution'] || '').trim(), year, fileName: file.name, contentType: file.type, fileBase64 }]);
+  }
+  dropNewCert(i: number) {
+    this.newCerts.update((l) => l.filter((_, j) => j !== i));
+  }
+  async openCert(c: any) {
+    try {
+      await this.files.downloadAndOpen(c.documentUrl || `/school/teachers/${this.editId}/certificates/${c.certificateId}/file`, c.fileName || 'certificate', c.name || 'Certificate');
+    } catch (e) {
+      this.ui.error(e);
+    }
+  }
+  async removeCert(c: any, i: number) {
+    if (!(await this.ui.confirm('Remove certificate?', `${c.name} will be deleted.`, 'Remove'))) return;
+    try {
+      await this.api.delete(`/school/teachers/${this.editId}/certificates/${c.certificateId || 'legacy-' + i}`);
+      this.savedCerts.update((l) => l.filter((_, j) => j !== i));
+      await this.ui.toast('Certificate removed', 'success');
+    } catch (e) {
+      this.ui.error(e);
+    }
+  }
 
   constructor() {
     // Load every pick-list this form needs (shown instantly from cache when available).
-    const refFields = this.fields.flatMap((f) => (f.type === 'lines' ? f.sub || [] : [f])).filter((f) => f.type === 'ref');
+    const refFields = this.fields.flatMap((f) => (f.type === 'lines' ? f.sub || [] : [f])).filter((f) => f.type === 'ref' || f.type === 'multiref');
     const sources = new Set<RefSource>(refFields.map((f) => f.ref!));
-    if (this.fields.some((f) => f.type === 'applicant') && !this.editId) ['teachers', 'academic-years', 'classes'].forEach((x) => sources.add(x as RefSource));
+    if (this.fields.some((f) => f.type === 'applicant') && !this.editId && !this.isTeacher) ['teachers', 'academic-years', 'classes'].forEach((x) => sources.add(x as RefSource));
+    if (this.fields.some((f) => ['classStudent', 'studentsMulti', 'invoiceStudents'].includes(f.type))) sources.add('classes');
+    if (this.fields.some((f) => f.type === 'teacherAuto')) ['classes', 'subjects', 'teachers'].forEach((x) => sources.add(x as RefSource));
+    if (this.editId && this.fields.some((f) => ['classStudent', 'studentsMulti'].includes(f.type))) this.namesSvc.ensure(['students', 'classes']);
+    if (this.isTeacher && this.mod?.key === 'leaves' && !this.editId) {
+      this.api.get('/school/my-teacher-profile').then((r) => this.ownTeacher.set(r.data.profile || null)).catch(() => this.ownTeacher.set(null));
+    }
     for (const src of sources) {
-      const q = { limit: 100 };
+      const q = { limit: 100, ...(REF_SOURCES[src].query || {}) };
       const cached = this.api.peek(REF_SOURCES[src].path, q);
       if (cached) this.refs.update((r) => ({ ...r, [src]: cached.data.items }));
       this.api.get(REF_SOURCES[src].path, q).then((r) => this.refs.update((x) => ({ ...x, [src]: r.data.items || [] }))).catch(() => this.refs.update((x) => ({ ...x, [src]: x[src] || [] })));
@@ -303,7 +577,9 @@ export class ModuleFormPage {
       }).catch(() => {});
     }
     for (const f of this.fields) if (f.type === 'checkbox') this.model[f.key] = false;
-    for (const f of this.fields) if (f.type === 'lines') this.model[f.key] = [];
+    for (const f of this.fields) if (f.type === 'lines' || f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'invoiceStudents') this.model[f.key] = [];
+    if (this.mod?.key === 'groups') this.model['isActive'] = true;
+    if (this.mod?.key === 'transport') this.model['billingType'] = 'MONTHLY';
     if (this.editId) this.loadItem();
     else {
       // Prefill from the link (e.g. AI teacher tools → "Post as notice"): only known text fields.
@@ -317,11 +593,16 @@ export class ModuleFormPage {
   private async loadItem() {
     try {
       const r = await this.api.get(`/school/${this.mod!.path}/${this.editId}`);
-      const it = r.data.item || {};
+      const raw = r.data.item || {};
+      const it = this.mod!.toForm ? this.mod!.toForm(raw) : raw;
+      if (this.fields.some((f) => f.type === 'certs')) this.savedCerts.set(raw.previousInstitutionCertificates || []);
+      if (this.fields.some((f) => f.type === 'classStudent')) Object.assign(this.model, { classId: raw.classId || '', studentId: raw.studentId || '' });
       const val = (f: Field, v: any) => (v === null || v === undefined ? (f.type === 'checkbox' ? false : '') : f.type === 'date' && typeof v === 'string' ? v.slice(0, 10)
         : f.type === 'time' ? normalizeTime(v) || '' : f.type === 'ref' && typeof v === 'object' ? v._id : v);
       for (const f of this.fields) {
         if (f.type === 'lines') this.model[f.key] = (it[f.key] || []).map((row: any) => Object.fromEntries((f.sub || []).map((c) => [c.key, val(c, row[c.key])])));
+        else if (f.type === 'multiref' || f.type === 'studentsMulti') this.model[f.key] = (it[f.key] || []).map(String);
+        else if (f.type === 'classStudent' || f.type === 'certs' || f.type === 'teacherAuto') continue;
         else this.model[f.key] = val(f, it[f.key]);
       }
       if (this.fields.some((f) => f.type === 'applicant')) Object.assign(this.model, { applicantType: it.applicantType, applicantName: it.applicantName });
@@ -358,6 +639,11 @@ export class ModuleFormPage {
   /** A field changed: clear its message, and for students refresh the class's roll numbers. */
   changed(f: Field) {
     this.clearErr(f.key);
+    if (this.mod?.key === 'homework' && (f.key === 'classId' || f.key === 'subjectId')) {
+      const sub = (this.refs()['subjects'] || []).find((x: any) => String(x._id) === String(this.model['subjectId']));
+      if (f.key === 'classId' && sub?.classId && String(sub.classId) !== String(this.model['classId'])) this.model = { ...this.model, subjectId: '' };
+      this.clearErr('assignedTeacherId');
+    }
     if (this.mod?.key === 'students' && f.key === 'classId') this.loadRolls();
     if (this.mod?.key === 'students' && f.key === 'rollNo') this.checkRollNow();
   }
@@ -394,6 +680,20 @@ export class ModuleFormPage {
   private validate(): boolean {
     const errs: Record<string, string> = {};
     for (const f of this.fields) {
+      if (!this.visible(f)) continue;
+      if (f.type === 'certs') continue;
+      if (f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'invoiceStudents') {
+        if (f.required && !(this.model[f.key] || []).length) errs[f.key] = f.type === 'invoiceStudents' ? 'Tick at least one class and one student.' : f.type === 'studentsMulti' ? 'Select at least one student.' : `Choose at least one ${f.ref === 'classes' ? 'class' : 'item'}.`;
+        continue;
+      }
+      if (f.type === 'classStudent') {
+        if (!this.editId) { const m = !this.model['classId'] ? 'Choose the class.' : !this.model['studentId'] ? 'Choose the student.' : ''; if (m) errs[f.key] = m; }
+        continue;
+      }
+      if (f.type === 'teacherAuto') {
+        if (!this.autoTeacher().id) errs[f.key] = this.autoTeacher().text;
+        continue;
+      }
       if (f.type === 'lines') {
         (this.model[f.key] || []).forEach((row: any, i: number) => {
           for (const c of f.sub || []) {
@@ -406,6 +706,7 @@ export class ModuleFormPage {
       if (f.type === 'checkbox') continue;
       if (f.type === 'applicant') {
         if (this.editId) continue;
+        if (this.isTeacher) { if (!this.ownTeacher()) errs[f.key] = 'Your teacher profile is not linked to this login.'; continue; }
         const t = this.model['applicantType'];
         const m = !t ? 'Choose Student or Staff.' : t === 'STAFF' ? (!this.model['applicantId'] ? 'Choose the staff member.' : '')
           : !this.model['academicYearId'] ? 'Choose the academic year.' : !this.model['classId'] ? 'Choose the class.' : !this.model['applicantId'] ? 'Choose the student.' : '';
@@ -425,8 +726,9 @@ export class ModuleFormPage {
     }
     this.errors.set(errs);
     const n = Object.keys(errs).length;
-    this.formError.set(n ? (n === 1 ? 'Please fix the field marked in red.' : `Please fix the ${n} fields marked in red.`) : '');
-    return !n;
+    const cross = !n && this.mod?.validate ? this.mod.validate(this.model) : '';
+    this.formError.set(n ? (n === 1 ? 'Please fix the field marked in red.' : `Please fix the ${n} fields marked in red.`) : cross);
+    return !n && !cross;
   }
 
   /** Puts a server message (duplicate roll number, staff ID …) under the right field too. */
@@ -455,10 +757,16 @@ export class ModuleFormPage {
     if (this.parentLeave) Object.assign(body, { applicantType: 'STUDENT', applicantId: this.childId });
     for (const f of this.fields) {
       const v = this.model[f.key];
+      if (!this.visible(f) || f.type === 'certs') continue;
       if (f.type === 'applicant') {
-        if (!this.editId) Object.assign(body, { applicantType: this.model['applicantType'], applicantId: v });
+        if (!this.editId && this.isTeacher) Object.assign(body, { applicantType: 'STAFF', applicantId: this.ownTeacher()?._id });
+        else if (!this.editId) Object.assign(body, { applicantType: this.model['applicantType'], applicantId: v });
         continue;
       }
+      if (f.type === 'multiref' || f.type === 'studentsMulti') { body[f.key] = (v || []).map(String); continue; }
+      if (f.type === 'invoiceStudents') { Object.assign(body, { classIds: this.model['classIds'] || [], studentIds: v || [] }); continue; }
+      if (f.type === 'classStudent') { if (!this.editId) Object.assign(body, { classId: this.model['classId'], studentId: this.model['studentId'] }); continue; }
+      if (f.type === 'teacherAuto') { body[f.key] = this.autoTeacher().id; continue; }
       if (f.type === 'time' && v) {
         body[f.key] = normalizeTime(v);
         continue;
@@ -475,12 +783,21 @@ export class ModuleFormPage {
       body[f.key] = f.type === 'number' ? Number(v) : v;
     }
     if (this.isAdmin && !this.editId) body['branchId'] = this.branchId;
+    const certs = this.newCerts();
+    if (!this.editId && this.fields.some((f) => f.type === 'certs')) body['teacherCertificates'] = certs;
+    const send = this.mod.toBody ? this.mod.toBody({ ...body }, !!this.editId) : body;
 
     this.busy.set(true);
     try {
-      if (this.editId) await this.api.patch(`/school/${this.mod.path}/${this.editId}`, body);
-      else await this.api.post(`/school/${this.mod.path}`, body);
-      await this.ui.toast('Saved', 'success');
+      let msg = 'Saved';
+      if (this.editId) {
+        await this.api.patch(`/school/${this.mod.path}/${this.editId}`, send);
+        for (const c of certs) await this.api.post(`/school/teachers/${this.editId}/certificates`, c);
+      } else {
+        const r = await this.api.post(`/school/${this.mod.createPath || this.mod.path}`, send);
+        if (this.mod.createPath && r?.message) msg = r.message;
+      }
+      await this.ui.toast(msg, 'success');
       this.nav.back();
     } catch (e) {
       this.showServerError(e);

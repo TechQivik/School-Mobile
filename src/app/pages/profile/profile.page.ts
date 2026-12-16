@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
 import { AiService, RewardsService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
+import { PushService } from '../../core/push.service';
 import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
 import { initials, roleLabel } from '../../core/format';
 
@@ -44,6 +45,18 @@ import { initials, roleLabel } from '../../core/format';
             @if (ai.enabled()) {
               <div class="r"><ion-icon name="language-outline" /><div class="grow"><div class="k">Qivi AI language</div><div class="v">{{ ai.lang() === 'ta' ? 'தமிழ் (Tamil)' : 'English' }}</div></div>
                 <ion-button size="small" fill="outline" (click)="ai.setLang(ai.lang() === 'ta' ? 'en' : 'ta')">Change</ion-button></div>
+            }
+          </section>
+        }
+
+        @if (auth.user()?.role !== 'SUPER_ADMIN') {
+          <div class="tq-section-title">Notifications</div>
+          <section class="tq-card rows">
+            <div class="r"><ion-icon name="notifications-outline" /><div class="grow"><div class="k">Phone notifications</div><div class="v">{{ pushText() }}</div></div>
+              @if (push.state() === 'off' || push.state() === 'denied') { <ion-button size="small" fill="outline" (click)="enablePush()">Turn on</ion-button> }
+            </div>
+            @if (push.state() === 'on') {
+              <button class="r act" (click)="testPush()" [disabled]="testing()"><ion-icon name="paper-plane-outline" /><div class="grow"><div class="v">{{ testing() ? 'Sending…' : 'Send test notification' }}</div></div><ion-icon name="chevron-forward-outline" class="chev" /></button>
             }
           </section>
         }
@@ -91,6 +104,22 @@ export class ProfilePage {
   private api = inject(ApiService);
   protected ai = inject(AiService);
   protected rewards = inject(RewardsService);
+  protected push = inject(PushService);
+  protected testing = signal(false);
+  protected pushText = computed(() => ({
+    on: 'On ✓ – notices, homework, fees, leave and results come to this phone',
+    off: 'Off – tap “Turn on” to get school notices on this phone',
+    denied: 'Blocked – allow notifications for this app in your phone Settings',
+    unavailable: 'Not available in this app version (install the latest APK)',
+  } as Record<string, string>)[this.push.state()]);
+  async enablePush() {
+    const st = await this.push.start(true);
+    if (st === 'denied') this.ui.toast('Notifications are blocked. Open phone Settings → Apps → Smart School AI → Notifications and allow them.', 'danger');
+  }
+  async testPush() {
+    this.testing.set(true);
+    try { this.ui.toast(await this.push.test(), 'success'); } catch (e) { this.ui.error(e); } finally { this.testing.set(false); }
+  }
   protected isFamily = computed(() => ['PARENT', 'STUDENT'].includes(this.auth.user()?.role || ''));
   async editProfile() {
     const u = this.auth.user();

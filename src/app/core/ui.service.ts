@@ -8,7 +8,7 @@ export class UiService {
   private sheetCtrl = inject(ActionSheetController);
 
   /** Small pop-up form with several inputs. Returns the values, or null if cancelled. */
-  async form(header: string, inputs: { name: string; label: string; type?: 'text' | 'number' | 'date' | 'password' | 'email'; value?: string | number; placeholder?: string }[], okText = 'Save', message?: string): Promise<Record<string, string> | null> {
+  async form(header: string, inputs: { name: string; label: string; type?: 'text' | 'number' | 'date' | 'month' | 'password' | 'email'; value?: string | number; placeholder?: string }[], okText = 'Save', message?: string): Promise<Record<string, string> | null> {
     const a = await this.alertCtrl.create({
       header,
       message,
@@ -43,6 +43,13 @@ export class UiService {
 
   error(e: unknown) {
     return this.toast(e instanceof Error ? e.message : 'Something went wrong.', 'danger');
+  }
+
+  /** Simple information pop-up (line breaks kept). */
+  async alert(header: string, message: string): Promise<void> {
+    const a = await this.alertCtrl.create({ header, message, cssClass: 'tq-info-alert', buttons: [{ text: 'OK', role: 'cancel' }] });
+    await a.present();
+    await a.onDidDismiss();
   }
 
   async confirm(header: string, message: string, okText = 'OK'): Promise<boolean> {

@@ -19,7 +19,7 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
   const p = url.split('?')[0].replace(/\/$/, '') || '/';
   if (p === '/login') return false;
   if (/^\/m\/[^/]+\/.+/.test(p)) return false; // record details / new / edit
-  if (p === '/exams/marks' || p === '/attendance' || p === '/attendance/staff' || /\/new$/.test(p) || /^\/admin\/plans\/.+/.test(p)) return false;
+  if (p === '/exams/marks' || p === '/m/timetable' || p === '/attendance' || p === '/attendance/staff' || /\/new$/.test(p) || /^\/admin\/plans\/.+/.test(p)) return false;
   if (/^\/learn\/.+/.test(p)) return false; // games are full screen
   return true;
 }

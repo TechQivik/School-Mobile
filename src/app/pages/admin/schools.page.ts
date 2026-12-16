@@ -107,12 +107,20 @@ export class SchoolsPage {
     if (!a) return;
     try {
       if (a === 'edit') {
+        // The School Admin's login can be changed here too (same as the website). Passwords are never shown.
+        const full = (await this.api.get(`/schools/${s._id}`).catch(() => null))?.data;
+        const school = full?.school || s, admin = full?.admin;
         const v = await this.ui.form(`Edit ${s.name}`, [
-          { name: 'name', label: 'School name *', value: s.name }, { name: 'email', label: 'Email', type: 'email', value: s.email || '' },
-          { name: 'phone', label: 'Phone', value: s.phone || '' }, { name: 'city', label: 'City', value: s.city || '' }, { name: 'state', label: 'State', value: s.state || '' },
-        ], 'Save', `Code ${s.code} cannot be changed.`);
+          { name: 'name', label: 'School name *', value: school.name }, { name: 'email', label: 'Email', type: 'email', value: school.email || '' },
+          { name: 'phone', label: 'Phone', value: school.phone || '' }, { name: 'city', label: 'City', value: school.city || '' }, { name: 'state', label: 'State', value: school.state || '' },
+          { name: 'address', label: 'Address', value: school.address || '' },
+          ...(admin ? [{ name: 'adminName', label: 'Admin name', value: admin.name || '' }, { name: 'adminEmail', label: 'Admin email', type: 'email' as const, value: admin.email || '' },
+            { name: 'adminPassword', label: 'New admin password (blank = keep)', type: 'password' as const }] : []),
+        ], 'Save', `Code ${s.code} cannot be changed.${admin ? ' Enter a new admin password only to reset it.' : ''}`);
         if (!v) return;
         if (!v['name']) return this.ui.toast('School name is required', 'danger');
+        if (v['adminPassword'] && v['adminPassword'].length < 10) return this.ui.toast('The new admin password must be at least 10 characters', 'danger');
+        if (admin && !v['adminPassword']) delete v['adminPassword'];
         await this.api.patch(`/schools/${s._id}`, v);
         await this.ui.toast('School updated', 'success');
       } else if (a === 'plan') {
@@ -144,6 +152,7 @@ export class SchoolsPage {
         const r = await this.api.request(`/schools/${s._id}`, { method: 'DELETE', body: { confirmCode: v['code'].toUpperCase() } });
         await this.ui.toast((r as any).message || 'School deleted', 'success');
       } else {
+        if (a === 'SUSPENDED' && !(await this.ui.confirm('Suspend this school?', 'Its logins stop working and its subscription is suspended too. Set it back to Active to restore both.', 'Suspend'))) return;
         await this.api.patch(`/schools/${s._id}/status`, { status: a });
         await this.ui.toast(`${s.name} is now ${a.toLowerCase()}`, 'success');
       }

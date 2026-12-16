@@ -98,16 +98,25 @@ export class PlanFormPage {
   private ui = inject(UiService);
   private nav = inject(NavController);
   protected id = inject(ActivatedRoute).snapshot.paramMap.get('id');
-  protected all = ALL_MODULES;
+  /** Modules from the Super Admin's Module master (falls back to the built-in list on older servers). */
+  protected allList = signal<string[]>(ALL_MODULES);
+  private names = signal<Record<string, string>>({});
+  get all() { return this.allList(); }
   protected loaded = signal(false);
   protected busy = signal(false);
   protected selected = signal<Set<string>>(new Set());
-  protected allOn = computed(() => this.selected().size === ALL_MODULES.length);
+  protected allOn = computed(() => this.allList().every((m) => this.selected().has(m)));
   protected f: any = { name: '', code: '', price: null, billingCycle: 'YEARLY', maxStudents: 500, maxBranches: 1, description: '', isActive: true };
-  protected pretty = (m: string) => m.replaceAll('_', ' ').toLowerCase().replace(/\bai\b/, 'AI').replace(/^./, (c) => c.toUpperCase());
+  protected pretty = (m: string) => this.names()[m] || m.replaceAll('_', ' ').toLowerCase().replace(/\bai\b/, 'AI').replace(/^./, (c) => c.toUpperCase());
 
   constructor() {
     if (this.id) this.loadPlan();
+    this.api.get('/modules').then((r) => {
+      const items = (r.data.items || []).filter((m: any) => m.isActive !== false && !m.isDeleted);
+      if (!items.length) return;
+      this.allList.set(items.map((m: any) => m.key));
+      this.names.set(Object.fromEntries(items.map((m: any) => [m.key, m.name])));
+    }).catch(() => {});
   }
 
   private async loadPlan() {
@@ -132,7 +141,7 @@ export class PlanFormPage {
   }
 
   toggleAll() {
-    this.selected.set(this.allOn() ? new Set() : new Set(ALL_MODULES));
+    this.selected.set(this.allOn() ? new Set() : new Set(this.allList()));
   }
 
   async remove() {
@@ -155,7 +164,7 @@ export class PlanFormPage {
 
     const body: any = {
       name: f.name.trim(), price: Number(f.price), billingCycle: f.billingCycle, description: f.description || '',
-      maxStudents: Number(f.maxStudents) || 0, maxBranches: Math.max(1, Number(f.maxBranches) || 1), modules: ALL_MODULES.filter((m) => this.selected().has(m)),
+      maxStudents: Number(f.maxStudents) || 0, maxBranches: Math.max(1, Number(f.maxBranches) || 1), modules: [...this.selected()],
     };
     this.busy.set(true);
     try {

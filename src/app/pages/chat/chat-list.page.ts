@@ -27,7 +27,7 @@ import { ago } from './chat-shared';
             <button [class.on]="view() === 'new'" (click)="openNew()">+ New message</button>
           </div>
         } @else {
-          <p class="note">You can read every parent–teacher chat in your school. Only the parent and the teacher can send messages.</p>
+          <p class="note">Parents’ messages to the <b>School office</b> come here – open one to reply. You can also read every parent–teacher chat (only they can write in those).</p>
         }
         @if (err()) { <div class="tq-card tq-pad err">{{ err() }}</div> }
 
@@ -35,9 +35,9 @@ import { ago } from './chat-shared';
           @if (threads() === null) { <div class="tq-empty"><ion-spinner /></div> }
           @for (t of threads(); track t._id) {
             <button class="tq-card row" (click)="go(t._id)">
-              <span class="tq-avatar" [style.background]="tone(t.title).bg" [style.color]="tone(t.title).fg">{{ ini(t.title) }}</span>
+              <span class="tq-avatar" [style.background]="tone(t.title).bg" [style.color]="tone(t.title).fg">{{ t.office && isParent ? '🏫' : ini(t.title) }}</span>
               <span class="grow">
-                <span class="l1"><b>{{ t.title }}</b><small>{{ when(t.lastAt) }}</small></span>
+                <span class="l1"><b>{{ t.title }}</b>@if (t.readOnly) { <small class="ro">view only</small> }<small>{{ when(t.lastAt) }}</small></span>
                 <span class="l2">About {{ t.studentName }}{{ t.className ? ' · ' + t.className : '' }}</span>
                 <span class="l3" [class.bold]="t.unread">{{ t.lastMine ? 'You: ' : '' }}{{ t.lastText || 'No messages yet – say hello 👋' }}</span>
               </span>
@@ -57,13 +57,13 @@ import { ago } from './chat-shared';
             <div class="tq-section-title">{{ g.label }}</div>
             @for (c of g.items; track c.key) {
               <button class="tq-card row" (click)="start(c)" [disabled]="busy()">
-                <span class="tq-avatar" [style.background]="tone(c.name).bg" [style.color]="tone(c.name).fg">{{ ini(c.name) }}</span>
+                <span class="tq-avatar" [style.background]="tone(c.name).bg" [style.color]="tone(c.name).fg">{{ c.raw.office ? '🏫' : ini(c.name) }}</span>
                 <span class="grow"><span class="l1"><b>{{ c.name }}</b></span><span class="l2">{{ c.sub }}</span></span>
                 <ion-icon name="chevron-forward-outline" />
               </button>
             }
           } @empty {
-            @if (contacts() !== null) { <div class="tq-card tq-pad muted">{{ isParent ? 'No teachers with an app login are linked to your child’s class yet. Please ask the school office.' : 'No parents with an app login in your classes yet.' }}</div> }
+            @if (contacts() !== null) { <div class="tq-card tq-pad muted">{{ isParent ? 'No contacts yet. Please ask the school office to add your child’s class teacher and subject teachers (with app logins).' : 'No parents with an app login in your classes yet.' }}</div> }
           }
         }
       </div>
@@ -80,6 +80,7 @@ import { ago } from './chat-shared';
     .badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: #16a34a; color: #fff; font-size: 12px; font-weight: 750; display: grid; place-items: center; }
     .sel { width: 100%; height: 44px; border: 1px solid var(--tq-border); border-radius: 12px; padding: 0 12px; font: inherit; font-size: 15px; background: #fff; }
     .btn { margin-top: 12px; height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--tq-blue); color: #fff; font: inherit; font-weight: 700; }
+    .ro { background: #f1f5f9; color: #64748b !important; padding: 1px 6px; border-radius: 6px; }
     .note { font-size: 13.5px; color: var(--tq-muted); margin: 0 4px 12px; } .muted { color: var(--tq-muted); font-size: 14px; } .err { color: #b45309; }
   `,
 })

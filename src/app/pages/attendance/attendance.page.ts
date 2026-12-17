@@ -4,6 +4,7 @@ import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, I
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
+import { FilesService } from '../../core/files.service';
 import { initials, tint } from '../../core/format';
 import { examStyles } from '../exams/exam-common';
 
@@ -124,6 +125,7 @@ const localToday = () => ymd(new Date());
             @if (summary() === null) { <div class="tq-empty"><ion-spinner /></div> }
             @else {
               <div class="bar"><span>Attendance % counts forenoon + afternoon of every day marked</span></div>
+              <button class="btn alt pdf" (click)="downloadPdf()" [disabled]="pdfBusy()"><ion-icon name="download-outline" /> {{ pdfBusy() ? 'Making PDF…' : 'Download summary PDF' }}</button>
               @for (p of people(); track p.personId) {
                 <div class="srow tq-card">
                   <div class="grow"><div class="name">{{ p.name }}</div>
@@ -146,6 +148,7 @@ const localToday = () => ymd(new Date());
   `,
   styles: examStyles + `
     .controls { display: grid; gap: 10px; }
+    .pdf { width: 100%; margin: 4px 0 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
     .lbl { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--tq-muted); }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
@@ -175,6 +178,7 @@ export class AttendancePage {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);
+  private files = inject(FilesService);
   private route = inject(ActivatedRoute);
 
   protected modes: Ses[] = ['PRESENT', 'ABSENT'];
@@ -199,6 +203,7 @@ export class AttendancePage {
   protected loading = signal(false);
   protected saving = signal(false);
   protected err = signal('');
+  protected pdfBusy = signal(false);
 
   /** What this login may see / mark (same rule as the website: the server's User roles setting wins). */
   private allowed(k: Kind, action: string) {
@@ -284,6 +289,24 @@ export class AttendancePage {
       else if (who['branchId']) q.branchId = who['branchId'];
       this.summary.set((await this.api.get('/school/attendance/summary', q)).data.summary || {});
     } catch (e) { this.summary.set({}); this.err.set(this.msg(e)); }
+  }
+  /** 2.5: class-wise attendance summary PDF (made on the phone, then share / save). */
+  async downloadPdf() {
+    if (!this.summary()) return;
+    this.pdfBusy.set(true);
+    try {
+      const kind = this.kind();
+      const c = this.classes().find((x) => x._id === this.classId());
+      const b = this.branches().find((x) => x._id === this.branchId());
+      const group = kind === 'STUDENT' ? (c ? `Class ${c.name}${c.section ? ' – ' + c.section : ''}` : 'Class') : (b?.name || 'All staff');
+      let school = '';
+      if (this.auth.user()?.role === 'SCHOOL_ADMIN') school = await this.api.get('/school/profile').then((r) => r.data?.school?.name || r.data?.name || '').catch(() => '');
+      const { attendancePdf } = await import('./attendance-pdf');
+      const blob = await attendancePdf({ school, group, kind, from: this.from(), to: this.to(), rows: this.people().map((p) => ({ name: p.name, idNo: p.idNo, s: this.sum(p) })) });
+      const name = `Attendance-${group.replace(/[^A-Za-z0-9]+/g, '-')}-${this.from()}-to-${this.to()}.pdf`.replace(/-+/g, '-');
+      await this.files.saveBlob(blob, name, 'Attendance summary');
+      this.ui.toast(`Saved ${name}`, 'success');
+    } catch (e) { this.ui.error(e); } finally { this.pdfBusy.set(false); }
   }
   protected sum(p: Person) { return this.summary()?.[p.personId] || { total: 0 }; }
 

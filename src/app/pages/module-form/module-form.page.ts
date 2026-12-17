@@ -557,8 +557,11 @@ export class ModuleFormPage {
     if (this.fields.some((f) => f.type === 'teacherAuto')) ['classes', 'subjects', 'teachers'].forEach((x) => sources.add(x as RefSource));
     if (this.editId && this.fields.some((f) => ['classStudent', 'studentsMulti'].includes(f.type))) this.namesSvc.ensure(['students', 'classes']);
     if (this.isTeacher && this.mod?.key === 'leaves' && !this.editId) {
+      this.model['applicantType'] = 'STAFF';
+      this.model['leaveType'] = 'LEAVE';
       this.api.get('/school/my-teacher-profile').then((r) => this.ownTeacher.set(r.data.profile || null)).catch(() => this.ownTeacher.set(null));
     }
+    if (this.mod?.key === 'leaves' && !this.editId && !this.model['leaveType']) this.model['leaveType'] = 'LEAVE'; // staff requests default to a normal leave
     for (const src of sources) {
       const q = { limit: 100, ...(REF_SOURCES[src].query || {}) };
       const cached = this.api.peek(REF_SOURCES[src].path, q);

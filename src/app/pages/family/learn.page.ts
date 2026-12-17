@@ -40,6 +40,13 @@ const TIPS = [
       </header>
 
       <div class="fx-page">
+        @if (ai.enabled() && isFamily()) {
+          <a class="daily ailearn fx-up" routerLink="/m/ai-learning">
+            <span class="de">🤖</span>
+            <span class="dt"><b>AI Learning · today’s lesson</b><small>Learn how AI works, ask Qivi, answer questions and earn points</small></span>
+            <ion-icon name="chevron-forward-outline" />
+          </a>
+        }
         @if (ai.enabled()) {
           <a class="daily fx-up" routerLink="/learn/quiz" [queryParams]="{ mode: 'daily' }">
             <span class="de">🏆</span>
@@ -97,6 +104,7 @@ const TIPS = [
     </ion-content>
   `,
   styles: `
+    .daily.ailearn { background: linear-gradient(135deg, #6366f1, #a855f7); margin-bottom: 10px; }
     .learnhead { background: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #7c3aed 100%); }
     .kicker { font-size: 13px; opacity: 0.85; font-weight: 600; }
     h1 { margin: 4px 0 16px; font-size: 25px; font-weight: 800; letter-spacing: -0.6px; }

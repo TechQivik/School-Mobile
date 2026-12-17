@@ -281,6 +281,8 @@ export class FamilyHomePage {
   protected quick = computed(() => {
     const m = this.mods();
     const list: { label: string; icon: string; url: string; bg: string }[] = [];
+    if (this.ai.enabled()) list.push({ label: 'AI Learning', icon: 'sparkles', url: '/m/ai-learning', bg: 'linear-gradient(135deg,#6366f1,#a855f7)' });
+    if (m.has('CHAT') && !this.isStudent()) list.push({ label: 'Messages', icon: 'chatbubble-ellipses', url: '/m/chat', bg: 'linear-gradient(135deg,#10b981,#0ea5e9)' });
     if (this.ai.enabled()) {
       list.push({ label: 'Ask Qivi', icon: 'sparkles', url: '/ai', bg: 'linear-gradient(135deg,#7c3aed,#1447e6)' });
       list.push({ label: 'Homework helper', icon: 'bulb', url: '/learn/helper', bg: 'linear-gradient(135deg,#f59e0b,#f97316)' });
@@ -291,7 +293,7 @@ export class FamilyHomePage {
     if (m.has('FEES')) list.push({ label: 'Fees', icon: 'wallet', url: '/m/fee-invoices', bg: 'linear-gradient(135deg,#f97316,#ea580c)' });
     if (m.has('DAILY_ACTIVITIES')) list.push({ label: 'Activities', icon: 'color-palette', url: '/m/daily-activities', bg: 'linear-gradient(135deg,#8b5cf6,#6d28d9)' });
     if (m.has('TRANSPORT')) list.push({ label: 'Transport', icon: 'bus', url: '/m/transport', bg: 'linear-gradient(135deg,#22c55e,#15803d)' });
-    return list.slice(0, 8);
+    return list.slice(0, 10);
   });
 
   ionViewWillEnter() {

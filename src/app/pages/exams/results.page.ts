@@ -44,10 +44,14 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
                   @if (me.rank) { <div class="meta">Rank {{ me.rank }} of {{ me.outOf }} · class average {{ d().stats?.classAverage }}%</div> }
                 </div>
                 <button class="btn" [disabled]="busy()" (click)="card(me.studentId, me.name)">{{ busy() ? 'Preparing…' : 'Download report card' }}</button>
-                @if (e.acknowledgement) {
-                  <div class="ok">✓ Report card acknowledged by {{ e.acknowledgement.parentName }} on {{ ackDate(e.acknowledgement.acknowledgedAt) }}</div>
+                @if (e.acknowledgement || me.parentAcknowledgement; as ack) {
+                  <div class="signed">
+                    <div class="st">✓ Acknowledged by {{ ack.parentName }} on {{ ackDate(ack.acknowledgedAt) }}</div>
+                    @if (ack.signatureImage) { <img [src]="ack.signatureImage" alt="Parent signature" /> }
+                    @else if (ack.signatureName) { <div class="script">{{ ack.signatureName }}</div> }
+                  </div>
                 } @else if (isParent()) {
-                  <button class="btn alt" [disabled]="busy()" (click)="acknowledge(e, me.studentId)">I have seen this report card</button>
+                  <button class="btn alt" [disabled]="busy()" (click)="startSign(e, me.studentId)">✍️ Sign & acknowledge report card</button>
                 }
               }
             }
@@ -61,6 +65,21 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
           @if (d(); as r) {
             @if (r.exam.classes?.length > 1) {
               <div class="pick">@for (c of r.exam.classes; track c._id) { <button class="chip" [class.on]="c._id === r.exam.classId" (click)="pickClass(c._id)">{{ c.name }}{{ c.section ? ' ' + c.section : '' }}</button> }</div>
+            }
+            @if (r.exam.classes?.length > 1 && compare()?.length) {
+              <div class="tq-card cmp">
+                <div class="ch"><b>All sections</b><span>average · pass · marks done</span></div>
+                @for (c of compare(); track c.classId) {
+                  <button class="cr" [class.on]="c.classId === r.exam.classId" (click)="pickClass(c.classId)">
+                    <span class="cn">{{ c.label }}</span>
+                    <span class="bar"><i [style.width.%]="c.avg ?? 0" [class.low]="(c.avg ?? 0) < 50"></i></span>
+                    <span class="cv">{{ c.avg ?? '—' }}{{ c.avg == null ? '' : '%' }}</span>
+                    <span class="cv">{{ c.pass ?? '—' }}{{ c.pass == null ? '' : '%' }}</span>
+                    <span class="cv sm">{{ c.complete }}/{{ c.students }}</span>
+                  </button>
+                }
+                @if (best(); as b) { <div class="best">🏆 Top section: <b>{{ b.label }}</b> ({{ b.avg }}% average){{ b.topper ? ' · topper ' + b.topper : '' }}</div> }
+              </div>
             }
             <div class="kpis">
               <div class="tq-card k"><small>Pass %</small><b>{{ r.stats.passPercent ?? '—' }}{{ r.stats.passPercent === null ? '' : '%' }}</b></div>
@@ -103,9 +122,56 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
           @else { <div class="tq-empty">Choose an exam to see results.</div> }
         }
       </div>
+      @if (signFor(); as sf) {
+        <div class="backdrop" (click)="signFor.set(null)"></div>
+        <div class="sheet" role="dialog" aria-label="Sign report card">
+          <h3>Sign the report card</h3>
+          <p class="muted">Your signature tells the school you have seen {{ sf.name }}’s {{ sf.exam }} report card.</p>
+          <div class="pick">
+            <button class="chip" [class.on]="sigMode() === 'type'" (click)="sigMode.set('type')">Type my name</button>
+            <button class="chip" [class.on]="sigMode() === 'upload'" (click)="sigMode.set('upload')">Upload signature</button>
+          </div>
+          @if (sigMode() === 'type') {
+            <input class="sel" maxlength="60" placeholder="Your full name" [value]="sigName()" (input)="sigName.set($any($event.target).value)" />
+            <div class="pad"><span class="script">{{ sigName() || 'Your signature' }}</span><small>Signature preview</small></div>
+          } @else {
+            <label class="pad up">
+              <input type="file" accept="image/png,image/jpeg" hidden (change)="pickSig($event)" />
+              @if (sigImage()) { <img [src]="sigImage()" alt="Your signature" /> <small>Tap to choose another image</small> }
+              @else { <span>📷 Choose a photo of your signature</span><small>Sign on white paper, then take a clear photo (JPG or PNG)</small> }
+            </label>
+          }
+          <label class="agree"><input type="checkbox" [checked]="agree()" (change)="agree.set($any($event.target).checked)" /> I have seen this report card</label>
+          <div class="row2">
+            <button class="btn alt" (click)="signFor.set(null)">Cancel</button>
+            <button class="btn" [disabled]="busy() || !canSign()" (click)="submitSign()">{{ busy() ? 'Saving…' : 'Sign & submit' }}</button>
+          </div>
+        </div>
+      }
     </ion-content>
   `,
   styles: examStyles + `
+    .signed { margin-top: 10px; padding: 12px; border-radius: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .signed .st { color: #15803d; font-weight: 650; font-size: 13.5px; }
+    .signed img { max-height: 56px; max-width: 220px; margin-top: 8px; background: #fff; border-radius: 6px; }
+    .script { font-family: 'Segoe Script', 'Brush Script MT', 'Dancing Script', cursive; font-size: 30px; color: #1e3a8a; line-height: 1.2; }
+    .signed .script { font-size: 24px; margin-top: 4px; }
+    .backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 30; }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 10px; box-shadow: 0 -10px 30px rgba(0,0,0,.15); }
+    .sheet h3 { margin: 0; font-size: 18px; } .muted { color: var(--tq-muted); font-size: 13px; margin: 0; }
+    .pad { min-height: 96px; border: 1.5px dashed #cbd5e1; border-radius: 14px; display: grid; place-items: center; align-content: center; gap: 4px; padding: 10px; background: #fbfdff; text-align: center; }
+    .pad small { color: var(--tq-muted); font-size: 11.5px; } .pad.up span { color: var(--tq-primary, #1447e6); font-weight: 650; }
+    .pad img { max-height: 80px; max-width: 100%; }
+    .agree { display: flex; gap: 10px; align-items: center; font-size: 14px; } .agree input { width: 20px; height: 20px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+    .cmp { padding: 12px; margin-top: 10px; display: grid; gap: 4px; }
+    .ch { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--tq-muted); margin-bottom: 4px; } .ch b { color: #0f172a; font-size: 14px; }
+    .cr { display: grid; grid-template-columns: 46px 1fr 44px 44px 50px; gap: 8px; align-items: center; background: none; border: 0; border-radius: 10px; padding: 7px 4px; font: inherit; text-align: left; }
+    .cr.on { background: #eef3ff; } .cn { font-weight: 700; font-size: 13.5px; }
+    .cr .bar { height: 8px; background: #eef2f7; border-radius: 99px; overflow: hidden; } .cr .bar i { display: block; height: 100%; background: linear-gradient(90deg,#60a5fa,#1447e6); border-radius: 99px; }
+    .cr .bar i.low { background: linear-gradient(90deg,#fca5a5,#dc2626); }
+    .cv { font-size: 13px; font-weight: 650; text-align: right; } .cv.sm { font-weight: 500; color: var(--tq-muted); font-size: 12px; }
+    .best { font-size: 12.5px; color: #92400e; background: #fffbeb; border-radius: 10px; padding: 8px 10px; margin-top: 4px; }
     .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
     .k { padding: 12px 14px; } .k small { display: block; font-size: 12px; color: var(--tq-muted); } .k b { font-size: 22px; }
     .st, .exam { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; border: 0; text-align: left; font: inherit; }
@@ -144,14 +210,67 @@ export class ResultsPage {
   private classId = '';
   private cq() { const c = this.d()?.exam?.classId || this.classId; return c ? { classId: c } : {}; }
   protected ackDate = (d: any) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
-  async acknowledge(e: any, studentId: string) {
-    if (!(await this.ui.confirm('Acknowledge report card?', 'This tells the school you have seen this report card.', 'Acknowledge'))) return;
+  // ---- Parent signature (type the name or upload a photo of the signature), saved with the acknowledgement
+  protected signFor = signal<{ e: any; studentId: string; name: string; exam: string } | null>(null);
+  protected sigMode = signal<'type' | 'upload'>('type');
+  protected sigName = signal('');
+  protected sigImage = signal('');
+  protected agree = signal(false);
+  protected canSign = computed(() => this.agree() && (this.sigMode() === 'type' ? this.sigName().trim().length >= 3 : !!this.sigImage()));
+  startSign(e: any, studentId: string) {
+    this.sigName.set(this.auth.user()?.name || '');
+    this.sigImage.set(''); this.agree.set(false); this.sigMode.set('type');
+    this.signFor.set({ e, studentId, name: String(this.d()?.results?.[0]?.name || 'your child').split(' ')[0], exam: e.name });
+  }
+  /** Signature photo -> small white-background JPEG (max 600 × 200) so it prints cleanly and uploads fast. */
+  async pickSig(ev: Event) {
+    const input = ev.target as HTMLInputElement, file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg)$/.test(file.type)) return this.ui.toast('Choose a JPG or PNG image.', 'danger');
+    if (file.size > 8 * 1024 * 1024) return this.ui.toast('That image is too large (max 8 MB).', 'danger');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+      const k = Math.min(1, 600 / img.width, 200 / img.height);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      this.sigImage.set(c.toDataURL('image/jpeg', 0.85));
+    } catch { this.ui.toast('Could not read that image.', 'danger'); } finally { URL.revokeObjectURL(url); }
+  }
+  async submitSign() {
+    const sf = this.signFor();
+    if (!sf || !this.canSign()) return;
+    const body = this.sigMode() === 'type'
+      ? { signatureType: 'TYPED', signatureName: this.sigName().trim() }
+      : { signatureType: 'IMAGE', signatureImage: this.sigImage() };
     this.busy.set(true);
     try {
-      const r = await this.api.post(`/school/exams/${e.examId}/report-card/${studentId}/acknowledge`, {});
-      this.mine.update((list) => (list || []).map((x) => (x.examId === e.examId ? { ...x, acknowledgement: r.data.acknowledgement } : x)));
-      this.ui.toast(r.message || 'Report card acknowledged', 'success');
+      const r = await this.api.post(`/school/exams/${sf.e.examId}/report-card/${sf.studentId}/acknowledge`, { ...body, confirmed: true });
+      // show the signature straight away (the server keeps it once it stores signatures)
+      const ack = { ...body, ...(r.data?.acknowledgement || {}), parentName: r.data?.acknowledgement?.parentName || this.auth.user()?.name };
+      this.mine.update((list) => (list || []).map((x) => (x.examId === sf.e.examId ? { ...x, acknowledgement: ack } : x)));
+      this.signFor.set(null);
+      this.ui.toast(r.message || 'Report card signed and acknowledged', 'success');
     } catch (err) { this.ui.error(err); } finally { this.busy.set(false); }
+  }
+  /** Exam for several sections: average, pass % and marks progress of every section side by side. */
+  protected compare = signal<any[] | null>(null);
+  protected best = computed(() => [...(this.compare() || [])].filter((c) => c.avg != null).sort((a, b) => b.avg - a.avg)[0] || null);
+  private async loadCompare() {
+    const d = this.d(), classes = d?.exam?.classes || [];
+    if (classes.length < 2 || this.family.isFamily()) { this.compare.set(null); return; }
+    const examId = this.examId();
+    const rows = await Promise.all(classes.map(async (c: any) => {
+      try {
+        const r = c._id === d.exam.classId ? { data: d } : await this.api.get(`/school/exams/${examId}/results`, { classId: c._id });
+        const st = r.data.stats || {}, top = (r.data.results || []).find((x: any) => x.rank === 1);
+        return { classId: c._id, label: `${c.name}${c.section ? c.section : ''}`, avg: st.classAverage ?? null, pass: st.passPercent ?? null, complete: st.complete ?? 0, students: st.students ?? 0, topper: top?.name?.split(' ')[0] || '' };
+      } catch { return null; }
+    }));
+    if (this.examId() === examId) this.compare.set(rows.filter(Boolean));
   }
   async pickClass(id: string) { this.classId = id; this.remarks.set(null); this.tab.set('r'); this.d.set(null); await this.load(); }
   protected canMarks = computed(() => { const p = this.auth.permissions()?.['MARKS']; return this.isAdmin() ? !p || p.includes('edit') : !!p?.includes('edit'); });
@@ -182,8 +301,8 @@ export class ResultsPage {
   }
 
   // staff
-  async pick(id: string) { this.examId.set(id); this.classId = this.route.snapshot.queryParamMap.get('class') || ''; this.d.set(null); this.remarks.set(null); this.tab.set('r'); if (id) await this.load(); }
-  async load() { this.err.set(''); try { const d = (await this.api.get(`/school/exams/${this.examId()}/results`, this.classId ? { classId: this.classId } : {})).data; this.d.set(d); this.classId = d.exam?.classId || this.classId; } catch (e: any) { this.err.set(e.message); } }
+  async pick(id: string) { this.compare.set(null); this.examId.set(id); this.classId = this.route.snapshot.queryParamMap.get('class') || ''; this.d.set(null); this.remarks.set(null); this.tab.set('r'); if (id) await this.load(); }
+  async load() { this.err.set(''); try { const d = (await this.api.get(`/school/exams/${this.examId()}/results`, this.classId ? { classId: this.classId } : {})).data; this.d.set(d); this.classId = d.exam?.classId || this.classId; if (!this.compare()) this.loadCompare(); } catch (e: any) { this.err.set(e.message); } }
   async card(studentId: string, name: string) {
     this.busy.set(true);
     try {

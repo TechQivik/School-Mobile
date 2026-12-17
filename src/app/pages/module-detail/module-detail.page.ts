@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, NavController,
 } from '@ionic/angular';
@@ -57,7 +57,15 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
             @for (k of keys(); track k) {
               <div class="field">
                 <div class="k">{{ label(k) }}</div>
-                @if (rows(k); as list) {
+                @if (feeTable(k); as ft) {
+                  <table class="ftab">
+                    <thead><tr><th>#</th><th>Component</th><th>Due date</th><th class="r">Amount</th></tr></thead>
+                    <tbody>
+                      @for (c of ft.rows; track $index) { <tr><td>{{ $index + 1 }}</td><td>{{ c.title }}</td><td>{{ c.dueDate ? dmy(c.dueDate) : '—' }}</td><td class="r">{{ money(c.amount) }}</td></tr> }
+                    </tbody>
+                    <tfoot><tr><td colspan="3">Total ({{ ft.rows.length }} component{{ ft.rows.length === 1 ? '' : 's' }})</td><td class="r">{{ money(ft.total) }}</td></tr></tfoot>
+                  </table>
+                } @else if (rows(k); as list) {
                   @if (list.length) {
                     <div class="rows">
                       @for (r of list; track $index) { <div class="rw">{{ r }}</div> }
@@ -113,6 +121,10 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
     </ion-content>
   `,
   styles: `
+    .ftab { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
+    .ftab th { text-align: left; font-size: 11.5px; color: var(--tq-muted); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--tq-border); }
+    .ftab td { padding: 8px 4px; border-bottom: 1px solid #f1f5f9; } .ftab .r { text-align: right; white-space: nowrap; }
+    .ftab tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid #0f172a; }
     .head { display: flex; align-items: center; gap: 14px; padding: 16px; }
     .tq-avatar.big { width: 54px; height: 54px; flex-basis: 54px; border-radius: 16px; font-size: 18px; }
     .grow { flex: 1; min-width: 0; }
@@ -138,6 +150,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
 })
 export class ModuleDetailPage {
   private api = inject(ApiService);
+  private router = inject(Router);
   protected ai = inject(AiService);
   protected tamil = signal('');
   protected showTa = signal(false);
@@ -179,6 +192,8 @@ export class ModuleDetailPage {
     if (has('report-payment') && this.role() === 'PARENT' && it.status !== 'PAID') out.push({ key: 'report-payment', label: 'I have paid – tell the school', icon: 'checkmark-done-outline', primary: true });
     if (has('cert-view') && staff) out.push({ key: 'cert-view', label: 'View certificate', icon: 'eye-outline', primary: true });
     if (has('cert-pdf') && staff) out.push({ key: 'cert-pdf', label: 'Download certificate (PDF)', icon: 'download-outline' });
+    if (has('parent-login') && admin) out.push({ key: 'parent-login', label: 'Create login (username & password)', icon: 'key-outline', primary: true });
+    if (has('class-students') && staff) out.push({ key: 'class-students', label: 'View students', icon: 'people-outline', primary: true });
     if (has('route-students') && staff) out.push({ key: 'route-students', label: 'Students on this route', icon: 'people-outline' });
     // Publishing results follows the Marks "Edit" setting (teachers can be allowed to publish too).
     const marksEdit = admin ? !perms?.['MARKS'] || perms['MARKS'].includes('edit') : !!perms?.['MARKS']?.includes('edit');
@@ -194,7 +209,14 @@ export class ModuleDetailPage {
     if (has('route-invoices')) out.push({ key: 'route-invoices', label: 'Generate transport invoices', icon: 'receipt-outline' });
     return out;
   });
-  protected canDecideLeave = computed(() => this.mod?.key === 'leaves' && this.item()?.status === 'PENDING' && this.role() === 'SCHOOL_ADMIN' && can(this.role(), this.perms(), this.mod, 'edit'));
+  /** School Admin decides every request; a teacher decides STUDENT leave of their own classes (the server checks the class). */
+  protected canDecideLeave = computed(() => {
+    const it = this.item();
+    if (this.mod?.key !== 'leaves' || it?.status !== 'PENDING') return false;
+    if (this.role() === 'SCHOOL_ADMIN') return can(this.role(), this.perms(), this.mod, 'edit');
+    const p = this.perms()?.['LEAVE'];
+    return this.role() === 'TEACHER' && it.applicantType === 'STUDENT' && (!Array.isArray(p) || p.includes('edit'));
+  });
   protected canSignHomework = computed(() => this.mod?.key === 'homework' && (this.role() === 'SCHOOL_ADMIN' || (this.role() === 'PARENT' && this.unsignedKids().length > 0)));
   /** Parent's children in this homework's class who have not signed yet. */
   private unsignedKids = computed(() => {
@@ -233,6 +255,15 @@ export class ModuleDetailPage {
     if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}${p.approvalStatus === 'PENDING' ? ' · waiting for school' : p.approvalStatus === 'REJECTED' ? ' · rejected' : ''}`).join('\n') : '—';
     return display(this.mod, k, this.item(), this.names());
   }
+
+  /** 2.6 Fee structure: every component in a table with the total. */
+  protected feeTable(k: string) {
+    if (this.mod?.key !== 'fee-structures' || k !== 'components') return null;
+    const rows = (this.item()?.components || []) as any[];
+    return { rows, total: rows.reduce((a, c) => a + (Number(c.amount) || 0), 0) };
+  }
+  protected dmy = (d: any) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  protected money = (n: any) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
   /** Repeating rows (exam subjects, fee components) shown one per line. */
   protected rows(k: string): string[] | null {
@@ -319,6 +350,22 @@ export class ModuleDetailPage {
       } finally {
         this.acting.set(false);
       }
+      return;
+    }
+    if (key === 'parent-login') {
+      // Uses User accounts (same as the website): a PARENT login linked to this parent's children.
+      await this.namesSvc.ensure(['students']).catch(() => {});
+      const kids = (it.studentIds || []).map((id: any, i: number) => ({ _id: String(id?._id || id), name: id?.name || it.studentNames?.[i] || this.names()[String(id?._id || id)] || 'Student' }));
+      this.router.navigate(['/users/new'], { queryParams: { role: 'PARENT', name: it.name || '', email: it.email || '', phone: it.phone || '', kids: JSON.stringify(kids) } });
+      return;
+    }
+    if (key === 'class-students') {
+      try {
+        const r = await this.api.get('/school/students', { classId: this.id, status: 'ACTIVE', limit: 100 });
+        const list = (r.data.items || []).sort((a: any, b: any) => (Number(a.rollNo) || 999) - (Number(b.rollNo) || 999) || String(a.name).localeCompare(String(b.name)));
+        await this.ui.alert(`${list.length} student${list.length === 1 ? '' : 's'} in ${this.titleText()}`,
+          list.length ? list.map((x: any) => `${x.rollNo ? x.rollNo + '. ' : ''}${x.name} (${x.admissionNo})${x.parentPhone ? ' · ' + x.parentPhone : ''}`).join('\n') : 'No active students in this class yet.');
+      } catch (e) { this.ui.error(e); }
       return;
     }
     if (key === 'route-students') {

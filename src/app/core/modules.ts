@@ -34,7 +34,7 @@ export type Rule = string;
 export type PermAction = 'view' | 'create' | 'edit' | 'delete';
 /** Extra buttons on a record (approve leave, record payment …), handled by the details screen. */
 export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay' | 'pdf' | 'marks' | 'results'
-  | 'cert-view' | 'cert-pdf' | 'route-students' | 'route-invoices' | 'review-payments' | 'report-payment';
+  | 'cert-view' | 'cert-pdf' | 'route-students' | 'route-invoices' | 'review-payments' | 'report-payment' | 'parent-login' | 'class-students';
 export interface SchoolModule {
   key: string;
   title: string;
@@ -189,10 +189,13 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'daily-activities', title: 'Daily activities', icon: 'color-palette-outline', path: 'daily-activities', moduleKey: 'DAILY_ACTIVITIES', readRoles: ALL, writeRoles: STAFF,
     titleField: 'title', subtitleFields: ['classId', 'notes', 'date'],
     fields: [ref('classId', 'Class', 'classes', true), req('title', 'Title'), f('date', 'Date', 'date'), f('notes', 'Notes', 'textarea')] },
-  { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ALL, writeRoles: ['SCHOOL_ADMIN', 'TEACHER', 'PARENT'], editRoles: ADMIN, actions: ['decide-leave'],
-    titleField: 'applicantName', subtitleFields: ['applicantType', 'fromDate', 'toDate', 'reason'], badgeField: 'status',
-    // "Leave for": School Admin – Student (year -> class -> student) or Staff; Teacher – only themselves; Parent – their child
-    fields: [{ key: 'applicantId', label: 'Leave for', type: 'applicant', required: true }, req('fromDate', 'From date', 'date'), R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), req('reason', 'Reason', 'textarea')] },
+  { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ['SCHOOL_ADMIN', 'TEACHER', 'PARENT'], writeRoles: ['TEACHER', 'PARENT'], editRoles: ADMIN, actions: ['decide-leave'],
+    titleField: 'applicantName', subtitleFields: ['leaveType', 'applicantType', 'fromDate', 'toDate', 'reason'], badgeField: 'status',
+    // Same rules as the server: Teacher – Leave / OD / Permission for themselves; Parent – leave for their child.
+    // The School Admin approves every request; a teacher approves student leave for their own classes.
+    fields: [{ key: 'applicantId', label: 'Leave for', type: 'applicant', required: true },
+      when(pick('leaveType', 'Request type', [['LEAVE', 'Leave'], ['OD', 'On duty (OD)'], ['PERMISSION', 'Permission (a few hours)']], true), (v) => v['applicantType'] === 'STAFF'),
+      req('fromDate', 'From date', 'date'), R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), req('reason', 'Reason', 'textarea')] },
   { key: 'timetable', title: 'Timetable', icon: 'time-outline', path: 'timetable', moduleKey: 'TIMETABLE', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'subjectId', subtitleFields: ['classId', 'day', 'period', 'startTime', 'endTime'],
     fields: [ref('classId', 'Class', 'classes', true), R(req('day', 'Day (1 = Monday … 7)', 'number'), ['day17']), R(req('period', 'Period', 'number'), ['period'], 'Each class can have only one subject per period.'), R(f('startTime', 'Start time', 'time'), ['time']), R(f('endTime', 'End time', 'time'), ['time', 'after:startTime']), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teachers')] },
@@ -218,7 +221,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     editFields: [req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), R(f('discount', 'Discount (₹)', 'number'), ['min0', 'lte:amount']), f('dueDate', 'Due date', 'date')],
     actions: ['pdf', 'pay', 'review-payments', 'report-payment'] },
   { key: 'fee-structures', title: 'Fee structures', icon: 'layers-outline', path: 'fee-structures', moduleKey: 'FEES', readRoles: ADMIN, writeRoles: ADMIN,
-    titleField: 'name', subtitleFields: ['classIds'],
+    titleField: 'name', subtitleFields: ['classIds', 'components'],
     toForm: (i) => ({ ...i, classIds: i.classIds?.length ? i.classIds : i.classId ? [i.classId] : [] }),
     fields: [req('name', 'Name (e.g. Class 5 – 2026-27)'), ref('academicYearId', 'Academic year', 'academic-years', true), { ...multi('classIds', 'Classes (all sections sharing these fees)', 'classes', true), hint: 'Classes must be from the chosen academic year.' },
       lines('components', 'Fee components', [req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), f('dueDate', 'Due date', 'date')])],
@@ -264,11 +267,13 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'parents', title: 'Parents', icon: 'home-outline', path: 'parents', moduleKey: 'PARENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['phone', 'studentNames'],
     fields: [req('name', 'Name'), R(req('phone', 'Mobile number'), ['phone'], 'One parent per mobile number.'), R(f('email', 'Email'), ['email']), f('occupation', 'Occupation'), f('guardianName', 'Guardian name'),
-      { key: 'studentIds', label: 'Children / students', type: 'studentsMulti', required: true }] },
+      { key: 'studentIds', label: 'Children / students', type: 'studentsMulti', required: true }],
+    actions: ['parent-login'] },
   { key: 'classes', title: 'Classes & boards', icon: 'grid-outline', path: 'classes', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['section', 'group', 'board', 'capacity'],
     fields: [pick('name', 'Class', CLASS_OPTIONS, true), when(ref('group', 'Group (11th and 12th only)', 'groups'), (v) => isSenior(v['name'])), f('section', 'Section'),
-      pick('board', 'Board', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE'].map((b) => [b, b] as [string, string]), true), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classTeacherId', 'Class teacher', 'teachers'), R(f('capacity', 'Capacity', 'number'), ['pos'])] },
+      pick('board', 'Board', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE'].map((b) => [b, b] as [string, string]), true), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classTeacherId', 'Class teacher', 'teachers'), R(f('capacity', 'Capacity', 'number'), ['pos'])],
+    actions: ['class-students'] },
   { key: 'groups', title: 'Group master', icon: 'albums-outline', path: 'groups', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: [], badgeField: 'isActive', intro: 'Groups for 11th and 12th (e.g. Bio-Maths, Computer Science, Commerce).',
     fields: [req('name', 'Group name'), { ...f('isActive', 'Active', 'checkbox'), hint: 'Only active groups can be chosen for classes and admissions.' }] },
@@ -292,6 +297,9 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     editFields: [R(f('allowances', 'Allowances (₹)', 'number'), ['min0']), R(f('deductions', 'Deductions (₹)', 'number'), ['min0']), R(f('lopDays', 'LOP days (loss of pay)', 'number'), ['min0']), pick('status', 'Status', [['DRAFT', 'Draft'], ['PAID', 'Paid']])],
     runAction: { label: 'Run payroll', path: 'payroll/run', bodyKey: 'month', prompt: 'Run payroll for which month?', placeholder: 'YYYY-MM, e.g. 2026-12', pattern: /^\d{4}-(0[1-9]|1[0-2])$/,
       hint: 'Creates draft salaries for all teachers, minus unpaid (absent) days.' } },
+  // Feedback has its own screen (pages/school/feedback.page.ts); listed here for the menu and permissions.
+  { key: 'feedback', title: 'Feedback', icon: 'chatbubbles-outline', path: 'feedback', moduleKey: 'FEEDBACK', readRoles: ALL, writeRoles: ['PARENT', 'STUDENT', 'TEACHER'], editRoles: ADMIN,
+    titleField: 'subject', subtitleFields: ['category', 'rating', 'status'], fields: [] },
   { key: 'certificates', title: 'Certificates', icon: 'medal-outline', path: 'certificates', moduleKey: 'CERTIFICATES', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'type', subtitleFields: ['studentId', 'serialNo', 'issuedOn'],
     filters: [{ key: 'type', label: 'All types', options: CERT_TYPES }], listActions: ['cert-bulk', 'cert-bulk-pdf'],
@@ -320,6 +328,8 @@ export const singular = (m?: SchoolModule) => (m ? ONE[m.key] || m.title.toLower
 export function can(role: Role | undefined, perms: Record<string, string[]> | null, m: SchoolModule | undefined, action: PermAction): boolean {
   if (!role || !m) return false;
   const roles = action === 'view' ? m.readRoles : action === 'create' ? m.writeRoles : action === 'edit' ? m.editRoles || m.writeRoles : (['SCHOOL_ADMIN'] as Role[]);
+  // Leave requests are made by teachers (for themselves) and parents only; the School Admin approves them.
+  if (role === 'SCHOOL_ADMIN' && action === 'create' && m.key === 'leaves') return false;
   const builtIn = role === 'SCHOOL_ADMIN' || roles.includes(role);
   // Settings sent by the server in /school/tenant (same rules as the website):
   //  School Admin – full access unless the Super Admin narrowed it for this school
@@ -399,6 +409,7 @@ export function display(m: SchoolModule | undefined, key: string, item: any, nam
     if (key === 'status') return v === 'PAID' ? 'Fully paid' : v === 'PARTIAL' ? 'Partial' : v === 'UNPAID' ? 'Unpaid' : String(v ?? '—');
     if (key === 'category') return v === 'TRANSPORT' ? 'Transport' : 'Fees';
   }
+  if (m?.key === 'fee-structures' && key === 'components' && Array.isArray(v)) return `${v.length} component${v.length === 1 ? '' : 's'} · total ${money(v.reduce((a: number, c: any) => a + (Number(c.amount) || 0), 0))}`;
   if (key === 'feeSummary' && v) return `${money(v.collected)} of ${money(v.billed)} collected · ${v.unpaid || 0} unpaid`;
   if (key === 'billingType') return v === 'TERM' ? `Term · ${money(item.termFee)}` : `Monthly · ${money(item.monthlyFee)}`;
   if (key === 'classIds' && Array.isArray(v)) return v.map((id) => names[String(id)] || '…').join(', ') || '—';
@@ -408,6 +419,7 @@ export function display(m: SchoolModule | undefined, key: string, item: any, nam
   if (key === 'isActive' && m?.key === 'groups') return v === false ? 'Inactive' : 'Active';
   if (key === 'employmentStatus') return ({ WORKING: 'Working', NOTICE_PERIOD: 'Notice period', RELIEVED: 'Relieved' } as Record<string, string>)[v] || 'Working';
   if (key === 'appliedClass' || (key === 'name' && m?.key === 'classes')) return CLASS_OPTIONS.find(([x]) => x === v)?.[1] || capWords(v);
+  if (key === 'leaveType') return ({ LEAVE: 'Leave', OD: 'On duty (OD)', PERMISSION: 'Permission' } as Record<string, string>)[v] || 'Leave';
   if (key === 'net' || key === 'basic') return money(v);
   if (key === 'previousInstitutionCertificates' && Array.isArray(v)) return v.map((c: any) => [c.name, c.institution, c.year].filter(Boolean).join(' · ')).join('\n') || '—';
   return showField(key, v, names);
@@ -427,7 +439,7 @@ const VIRTUAL: Record<string, string[]> = { 'fee-invoices': ['balance'] };
 export function subtitle(m: SchoolModule, item: any, names: Record<string, string> = {}): string {
   return m.subtitleFields
     .filter((k) => k !== m.titleField && ((VIRTUAL[m.key] || []).includes(k) || (item[k] !== undefined && item[k] !== null && item[k] !== '' && !(Array.isArray(item[k]) && !item[k].length))))
-    .map((k) => (['body', 'description', 'notes', 'reason', 'applicantType', 'day', 'classId', 'studentId', 'classIds', 'studentNames', 'feeSummary', 'billingType', 'audience', 'scheduledAt', 'category', 'level'].includes(k)
+    .map((k) => (['body', 'description', 'notes', 'reason', 'applicantType', 'leaveType', 'day', 'classId', 'studentId', 'classIds', 'studentNames', 'feeSummary', 'billingType', 'audience', 'scheduledAt', 'category', 'level'].includes(k)
       ? display(m, k, item, names) : `${LABELS[k] || k}: ${display(m, k, item, names)}`))
     .join(' · ');
 }

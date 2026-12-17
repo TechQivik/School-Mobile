@@ -11,6 +11,11 @@ export class FilesService {
 
   async downloadAndOpen(path: string, fallbackName: string, title = 'Document', body?: unknown): Promise<string> {
     const { blob, name } = await this.api.download(path, fallbackName, body);
+    return this.saveBlob(blob, name, title);
+  }
+
+  /** Save a file made on the phone (e.g. a PDF report) the same way: share sheet on the phone, download on the web. */
+  async saveBlob(blob: Blob, name: string, title = 'Document'): Promise<string> {
     if (!Capacitor.isNativePlatform()) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

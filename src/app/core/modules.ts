@@ -297,6 +297,11 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     editFields: [R(f('allowances', 'Allowances (₹)', 'number'), ['min0']), R(f('deductions', 'Deductions (₹)', 'number'), ['min0']), R(f('lopDays', 'LOP days (loss of pay)', 'number'), ['min0']), pick('status', 'Status', [['DRAFT', 'Draft'], ['PAID', 'Paid']])],
     runAction: { label: 'Run payroll', path: 'payroll/run', bodyKey: 'month', prompt: 'Run payroll for which month?', placeholder: 'YYYY-MM, e.g. 2026-12', pattern: /^\d{4}-(0[1-9]|1[0-2])$/,
       hint: 'Creates draft salaries for all teachers, minus unpaid (absent) days.' } },
+  // AI Learning and Messages have their own screens (pages/ailearn, pages/chat); listed here for the menu and permissions.
+  { key: 'ai-learning', title: 'AI Learning', icon: 'sparkles-outline', path: 'ai-learning', moduleKey: 'AI_ASSISTANT', readRoles: ALL, writeRoles: [], editRoles: [],
+    titleField: 'title', subtitleFields: [], fields: [] },
+  { key: 'chat', title: 'Messages', icon: 'chatbubble-ellipses-outline', path: 'chat', moduleKey: 'CHAT', readRoles: ['SCHOOL_ADMIN', 'TEACHER', 'PARENT'], writeRoles: [], editRoles: [],
+    titleField: 'title', subtitleFields: [], fields: [] },
   // Feedback has its own screen (pages/school/feedback.page.ts); listed here for the menu and permissions.
   { key: 'feedback', title: 'Feedback', icon: 'chatbubbles-outline', path: 'feedback', moduleKey: 'FEEDBACK', readRoles: ALL, writeRoles: ['PARENT', 'STUDENT', 'TEACHER'], editRoles: ADMIN,
     titleField: 'subject', subtitleFields: ['category', 'rating', 'status'], fields: [] },

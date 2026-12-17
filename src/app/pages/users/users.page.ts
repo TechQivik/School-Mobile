@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import {
   IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonSearchbar,
-  IonSegment, IonSegmentButton, IonSkeletonText, IonTitle, IonToggle, IonToolbar, ModalController,
+  IonSegment, IonSegmentButton, IonSkeletonText, IonTitle, IonToggle, IonToolbar, ModalController, AlertController,
 } from '@ionic/angular';
 import { StudentPickerComponent } from './student-picker.component';
 import { ApiService } from '../../core/api.service';
+import { REF_SOURCES } from '../../core/modules';
 import { UiService } from '../../core/ui.service';
 import { initials, roleLabel, tint } from '../../core/format';
 
@@ -54,7 +55,9 @@ import { initials, roleLabel, tint } from '../../core/format';
               <button type="button" class="grow info" (click)="openUser(u)">
                 <div class="t">{{ u.name }}</div>
                 <div class="st">{{ u.email }}{{ u.lastLoginAt ? ' · last sign-in ' + fmtDate(u.lastLoginAt) : '' }}</div>
-                @if (role() !== 'TEACHER') {
+                @if (role() === 'TEACHER') {
+                  <div class="kids" [class.none]="!u.classIds?.length"><ion-icon name="grid-outline" /> {{ u.classIds?.length ? classNames(u) : 'No assigned classes · tap to assign' }}</div>
+                } @else {
                   @if (u.children?.length) {
                     <div class="kids"><ion-icon name="people-outline" /> {{ kidNames(u) }}</div>
                   } @else {
@@ -93,6 +96,7 @@ export class UsersPage {
   private api = inject(ApiService);
   private ui = inject(UiService);
   private modals = inject(ModalController);
+  private alerts = inject(AlertController);
   protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT'>('TEACHER');
   protected items = signal<any[]>([]);
   protected loading = signal(true);
@@ -140,9 +144,11 @@ export class UsersPage {
   async openUser(u: any) {
     const opts: { text: string; value: string; role?: 'destructive' }[] = [];
     if (u.role === 'PARENT' || u.role === 'STUDENT') opts.push({ text: u.role === 'PARENT' ? 'Link / change children' : 'Link student record', value: 'children' });
+    if (u.role === 'TEACHER') opts.push({ text: 'Assigned classes', value: 'classes' });
     opts.push({ text: 'Edit name & email', value: 'edit' }, { text: 'Reset password', value: 'password' }, { text: 'Delete login', value: 'delete', role: 'destructive' });
     const a = await this.ui.choose(u.name, opts);
     if (a === 'children') return this.editChildren(u);
+    if (a === 'classes') return this.editClasses(u);
     try {
       if (a === 'edit') {
         const v = await this.ui.form(`Edit ${u.name}`, [{ name: 'name', label: 'Name *', value: u.name }, { name: 'email', label: 'Email *', type: 'email', value: u.email }]);
@@ -166,6 +172,28 @@ export class UsersPage {
     } catch (e) {
       this.ui.error(e);
     }
+  }
+
+  protected classNames = (u: any) => (u.classIds || []).map((c: any) => `${c.name || ''}${c.section ? (String(c.name).length <= 3 ? '' : ' - ') + c.section : ''}`).join(', ');
+  /** Teacher login: the classes they look after (attendance, student leave, feedback), same as the website. */
+  async editClasses(u: any) {
+    try {
+      const classes = (await this.api.get('/school/classes', { limit: 100 })).data.items || [];
+      if (!classes.length) return this.ui.toast('No classes yet. Add classes first.', 'danger');
+      const have = new Set((u.classIds || []).map((c: any) => String(c._id || c)));
+      const a = await this.alerts.create({
+        header: `${u.name}: assigned classes`, cssClass: 'tq-form-alert',
+        inputs: classes.filter((c: any) => !u.branchId || !c.branchId || String(c.branchId) === String(u.branchId)).map((c: any) => ({ type: 'checkbox' as const, label: REF_SOURCES.classes.label(c), value: c._id, checked: have.has(String(c._id)) })),
+        buttons: [{ text: 'Cancel', role: 'cancel' }, { text: 'Save', role: 'confirm' }],
+      });
+      await a.present();
+      const { data, role } = await a.onWillDismiss();
+      if (role !== 'confirm') return;
+      const r = await this.api.patch(`/school/users/${u._id}`, { classIds: data?.values || [] });
+      const ids = (r.data.user.classIds || []).map(String);
+      this.items.update((list) => list.map((x) => (x._id === u._id ? { ...x, classIds: classes.filter((c: any) => ids.includes(String(c._id))) } : x)));
+      await this.ui.toast('Assigned classes saved', 'success');
+    } catch (e) { this.ui.error(e); }
   }
 
   /** Link or change the children of a parent login (or the student record of a student login). */

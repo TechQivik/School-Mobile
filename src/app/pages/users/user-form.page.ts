@@ -6,6 +6,7 @@ import {
   IonSegmentButton, IonSpinner, IonTitle, IonToolbar, ModalController, NavController,
 } from '@ionic/angular';
 import { PickedStudent, StudentPickerComponent } from './student-picker.component';
+import { REF_SOURCES } from '../../core/modules';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 import { roleLabel } from '../../core/format';
@@ -59,6 +60,17 @@ function makePassword(): string {
           }
         </div>
 
+        @if (role() === 'TEACHER') {
+          <div class="tq-section-title">Assigned classes</div>
+          <div class="tq-card tq-pad">
+            <p class="muted">The teacher can mark attendance, decide student leave and see feedback for these classes (plus classes where they are class or subject teacher).</p>
+            <div class="ticks">
+              @for (c of classes(); track c._id) {
+                <label class="tick"><input type="checkbox" [checked]="classIds().includes(c._id)" (change)="toggleClass(c._id)" /> {{ classText(c) }}</label>
+              } @empty { <span class="muted">No classes yet. Add classes first.</span> }
+            </div>
+          </div>
+        }
         @if (role() !== 'TEACHER') {
           <div class="tq-section-title">{{ role() === 'PARENT' ? 'Children' : 'Student record' }}</div>
           <div class="tq-card tq-pad">
@@ -82,6 +94,9 @@ function makePassword(): string {
     </ion-content>
   `,
   styles: `
+    .ticks { max-height: 220px; overflow-y: auto; border: 1px solid var(--tq-border); border-radius: 12px; padding: 4px 10px; margin-top: 8px; }
+    .tick { display: flex; align-items: center; gap: 10px; padding: 9px 2px; font-size: 14.5px; } .tick + .tick { border-top: 1px solid #f1f5f9; }
+    .tick input { width: 20px; height: 20px; accent-color: var(--tq-blue); }
     .intro { display: flex; gap: 12px; align-items: center; margin: 4px 2px 14px; }
     .intro .ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: #eef3ff; color: var(--tq-blue); }
     .intro h2 { margin: 0; font-size: 18px; font-weight: 750; letter-spacing: -0.3px; }
@@ -108,6 +123,20 @@ export class UserFormPage {
   private initialRole = inject(ActivatedRoute).snapshot.queryParamMap.get('role') as Role | null;
 
   protected role = signal<Role>(this.initialRole && ['TEACHER', 'PARENT', 'STUDENT'].includes(this.initialRole) ? this.initialRole : 'TEACHER');
+  protected classes = signal<any[]>([]);
+  protected classIds = signal<string[]>([]);
+  protected classText = (c: any) => REF_SOURCES.classes.label(c);
+  toggleClass(id: string) { this.classIds.update((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])); }
+
+  constructor() {
+    // Opened from a parent's record ("Create login"): fill in what we already know.
+    const q = inject(ActivatedRoute).snapshot.queryParamMap;
+    this.name = q.get('name') || '';
+    this.email = q.get('email') || '';
+    this.phone = q.get('phone') || '';
+    try { const kids = JSON.parse(q.get('kids') || '[]'); if (Array.isArray(kids)) this.kids.set(kids.filter((k) => k?._id)); } catch { /* ignore */ }
+    this.api.get('/school/classes', { limit: 100 }).then((r) => this.classes.set(r.data.items || [])).catch(() => {});
+  }
   protected busy = signal(false);
   protected name = '';
   protected email = '';
@@ -146,6 +175,7 @@ export class UserFormPage {
       const body: Record<string, any> = { name, email, password: this.password, role };
       if (role !== 'TEACHER') body['studentIds'] = (role === 'STUDENT' ? this.kids().slice(0, 1) : this.kids()).map((k) => k._id);
       if (role === 'PARENT' && this.phone.trim()) body['phone'] = this.phone.trim();
+      if (role === 'TEACHER') body['classIds'] = this.classIds();
       const r = await this.api.post('/school/users', body);
       await this.showCredentials(name, email, this.password, (r.data.children || []).map((c: any) => c.name));
       this.nav.back();

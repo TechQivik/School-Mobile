@@ -9,7 +9,7 @@ export {
   speedometerOutline, timeOutline, trashOutline, videocamOutline, walletOutline, createOutline, chevronForwardOutline, keyOutline,
   closeOutline, cashOutline, layersOutline, playOutline, calendarOutline, home, gameController, gameControllerOutline,
   sparkles, notifications, notificationsOutline, personCircle, book, bulb, bus, calendarClear,
-  colorPalette, megaphone, school, time, linkOutline, arrowForwardOutline, arrowBackOutline, send,
+  colorPalette, megaphone, school, time, linkOutline, arrowForwardOutline, arrowBackOutline, send, chatbubbleEllipses, chatbubbleEllipsesOutline,
   language, languageOutline, trophy, flame, star, checkmark, close, calculator,
   extensionPuzzle, backspaceOutline, shuffle, timer, chatbubbles, starOutline, personAddOutline, receiptOutline,
   libraryOutline, settingsOutline, statsChartOutline, gitBranchOutline, peopleCircleOutline, constructOutline, refreshCircleOutline, banOutline,

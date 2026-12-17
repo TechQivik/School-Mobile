@@ -7,6 +7,7 @@ import { AiService } from '../../core/ai.service';
 import { FamilyService } from '../../core/family.service';
 import { greeting, initials, tint, todayLabel } from '../../core/format';
 import { formatValue } from '../../core/modules';
+import { FamilyDashComponent } from '../school/family-dash.component';
 
 interface Glance { label: string; value: string; sub: string; icon: string; bg: string; fg: string; url: string; }
 
@@ -14,7 +15,7 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
 @Component({
   selector: 'app-family-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner],
+  imports: [RouterLink, FamilyDashComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner],
   template: `
     <ion-content [fullscreen]="true">
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
@@ -117,6 +118,8 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
             }
           </div>
         }
+
+        @if (child()) { <app-family-dash /> }
 
         <!-- quick actions -->
         <div class="fx-title">Quick actions</div>

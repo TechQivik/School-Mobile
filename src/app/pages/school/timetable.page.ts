@@ -36,15 +36,36 @@ const blank = (n: number, from = 0): Row[] => Array.from({ length: n }, (_, i) =
             <div class="pick">@for (c of family.children(); track c._id) { <button class="chip" [class.on]="classId() === c.classId" (click)="setClass(c.classId || '')">{{ c.name.split(' ')[0] }}</button> }</div>
           }
         } @else {
+          @if (isTeacher) {
+            <div class="pick">
+              <button class="chip" [class.on]="mine()" (click)="mine.set(true)">My week</button>
+              <button class="chip" [class.on]="!mine()" (click)="mine.set(false)">Class timetable</button>
+            </div>
+          }
+          @if (!mine()) {
           <select class="sel" [value]="classId()" (change)="setClass($any($event.target).value)" aria-label="Class">
             @if (!classes().length) { <option value="">No classes yet</option> }
             @for (c of classes(); track c._id) { <option [value]="c._id" [selected]="c._id === classId()">{{ label(c) }}</option> }
           </select>
+          }
         }
         <div class="pick" style="margin-top:10px">
-          @for (d of days; track d[0]) { <button class="chip" [class.on]="day() === d[0]" (click)="day.set(d[0])">{{ d[1] }}<small>{{ countFor(d[0]) || '' }}</small></button> }
+          @for (d of days; track d[0]) { <button class="chip" [class.on]="day() === d[0]" (click)="day.set(d[0])">{{ d[1] }}{{ d[0] === today ? ' •' : '' }}<small>{{ (mine() ? myCount(d[0]) : countFor(d[0])) || '' }}</small></button> }
         </div>
         @if (err()) { <div class="err">{{ err() }}</div> }
+        @if (mine()) {
+          @if (myItems() === null) { <div class="tq-empty"><ion-spinner /></div> }
+          @else {
+            @for (p of myDay(); track p._id || p.period + '-' + p.classId) {
+              <div class="tq-card mrow" [class.now]="state(p) === 'now'" [class.next]="state(p) === 'next'" [class.past]="state(p) === 'past'">
+                <div class="tm"><b>{{ fmt(p.startTime) }}</b><small>{{ fmt(p.endTime) }}</small></div>
+                <div class="grow"><div class="subj">{{ subjectName(p.subjectId) }}</div><div class="muted">{{ classLabel(p.classId) }} · Period {{ p.period }}</div></div>
+                @if (state(p) === 'now') { <span class="tag now">Now</span> } @else if (state(p) === 'next') { <span class="tag next">Next</span> }
+              </div>
+            } @empty { <div class="tq-card tq-empty"><h3>No classes</h3><p>You have no periods on this day.</p></div> }
+            @if (day() === today && myDay().length) { <p class="note">You get a phone reminder 5 minutes before each period.</p> }
+          }
+        } @else {
         @if (!editable() && !family.isFamily() && classId()) { <div class="warn">You can view the timetable only.</div> }
         @if (loading()) {
           <div class="tq-empty"><ion-spinner /></div>
@@ -78,15 +99,22 @@ const blank = (n: number, from = 0): Row[] => Array.from({ length: n }, (_, i) =
             @if (!subjectsForClass().length) { <div class="warn">Add subjects for this class before setting the timetable.</div> }
           }
         }
+        }
       </div>
     </ion-content>
-    @if (editable() && classId() && !loading()) {
+    @if (editable() && classId() && !loading() && !mine()) {
       <ion-footer class="ion-no-border foot">
         <button class="btn" (click)="save()" [disabled]="saving() || !dirty()">@if (saving()) { <ion-spinner name="crescent" /> } @else { {{ dirty() ? 'Save timetable' : 'Saved' }} }</button>
       </ion-footer>
     }
   `,
   styles: examStyles + `
+    .mrow { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; border-left: 4px solid transparent; }
+    .mrow.now { border-left-color: #16a34a; background: #f0fdf4; } .mrow.next { border-left-color: #f59e0b; } .mrow.past { opacity: .55; }
+    .tm { display: grid; text-align: center; min-width: 64px; } .tm b { font-size: 14px; } .tm small { color: var(--tq-muted); font-size: 12px; }
+    .grow { flex: 1; min-width: 0; }
+    .tag { font-size: 11.5px; font-weight: 800; padding: 4px 8px; border-radius: 99px; } .tag.now { background: #16a34a; color: #fff; } .tag.next { background: #fef3c7; color: #92400e; }
+    .note { text-align: center; font-size: 12.5px; color: var(--tq-muted); }
     .prow { padding: 12px; margin-bottom: 8px; display: grid; gap: 8px; }
     .ph { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .times { display: flex; align-items: center; gap: 4px; }
@@ -111,7 +139,31 @@ export class TimetablePage {
   protected classes = signal<any[]>([]);
   protected subjects = signal<any[]>([]);
   protected classId = signal('');
-  protected day = signal(Math.min(7, Math.max(1, new Date().getDay() || 7)));
+  protected today = Math.min(7, Math.max(1, new Date().getDay() || 7));
+  protected day = signal(this.today);
+  protected isTeacher = this.auth.user()?.role === 'TEACHER';
+  /** Teachers start on their own week (all their classes); the 5-minute reminder opens it too. */
+  protected mine = signal(this.isTeacher);
+  protected myItems = signal<any[] | null>(null);
+  protected myDay = computed(() => (this.myItems() || []).filter((p) => p.day === this.day()).sort((a, b) => String(a.startTime).localeCompare(String(b.startTime))));
+  protected myCount = (d: number) => (this.myItems() || []).filter((p) => p.day === d).length;
+  protected classLabel = (id: string) => { const c = this.classes().find((x) => String(x._id) === String(id)); return c ? REF_SOURCES.classes.label(c) : 'Class'; };
+  /** past / now / next for today's periods. */
+  protected state(p: any) {
+    if (this.day() !== this.today) return '';
+    const n = new Date(), t = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    if (p.endTime && t >= p.endTime) return 'past';
+    if (p.startTime && t >= p.startTime) return 'now';
+    const next = this.myDay().find((x) => x.startTime > t);
+    return next === p ? 'next' : '';
+  }
+  private async loadMine() {
+    try {
+      const prof = (await this.api.get('/school/my-teacher-profile')).data.profile;
+      if (!prof?._id) { this.myItems.set([]); this.err.set('Your teacher profile is not linked to this login. Ask the school office.'); return; }
+      this.myItems.set((await this.api.get('/school/timetable', { teacherId: prof._id, limit: 200 })).data.items || []);
+    } catch (e: any) { this.myItems.set([]); this.err.set(e.message); }
+  }
   protected rows = signal<Row[]>(blank(8));
   protected loading = signal(false);
   protected saving = signal(false);
@@ -134,6 +186,7 @@ export class TimetablePage {
       const [c, s] = await Promise.all([this.api.get('/school/classes', { limit: 100 }), this.api.get('/school/subjects', { limit: 100 })]);
       this.classes.set(c.data.items || []);
       this.subjects.set(s.data.items || []);
+      if (this.isTeacher) this.loadMine();
       if (!this.classId() && this.classes()[0]) this.setClass(this.classes()[0]._id, true);
     } catch (e: any) { this.err.set(e.message); }
   }

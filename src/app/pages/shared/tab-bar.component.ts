@@ -20,7 +20,7 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
   if (p === '/login') return false;
   if (/^\/m\/[^/]+\/.+/.test(p)) return false; // record details / new / edit
   if (p === '/exams/marks' || p === '/m/timetable' || p === '/attendance' || p === '/attendance/staff' || /\/new$/.test(p) || /^\/admin\/plans\/.+/.test(p)) return false;
-  if (/^\/learn\/.+/.test(p)) return false; // games are full screen
+  if (/^\/learn\/.+/.test(p) || /^\/chat\/.+/.test(p) || p === '/m/ai-learning') return false; // games, chats and AI lessons are full screen
   return true;
 }
 

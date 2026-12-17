@@ -2,11 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import {
   IonApp, IonContent, IonFooter, IonIcon, IonItem, IonLabel, IonList, IonMenu, IonMenuToggle, IonRouterOutlet, IonSplitPane,
+  MenuController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import * as icons from './icons';
 import { AuthService } from './core/auth.service';
 import { PushService } from './core/push.service';
+import { UiService } from './core/ui.service';
 import { visibleModules } from './core/modules';
 import { adminLinks, examLinks } from './pages/school/admin-links';
 import { TabBarComponent, showTabs } from './pages/shared/tab-bar.component';
@@ -76,7 +78,7 @@ interface Link { title: string; url: string; icon: string; }
                   <ion-icon slot="start" name="person-circle-outline" />
                   <ion-label>My profile</ion-label>
                 </ion-item>
-                <ion-item class="nav logout" button detail="false" (click)="auth.logout()">
+                <ion-item class="nav logout" button detail="false" (click)="signOut()">
                   <ion-icon slot="start" name="log-out-outline" />
                   <ion-label>Sign out</ion-label>
                 </ion-item>
@@ -133,6 +135,13 @@ export class App {
   protected version = APP_VERSION;
 
   private push = inject(PushService);
+  private uiSvc = inject(UiService);
+  private menuCtl = inject(MenuController);
+  /** Always ask before signing out (from the menu as well as the Profile page). */
+  async signOut() {
+    await this.menuCtl.close().catch(() => {});
+    if (await this.uiSvc.confirm('Sign out?', 'You will need your email and password to sign in again.', 'Sign out')) this.auth.logout();
+  }
 
   constructor() {
     addIcons(icons);
@@ -185,7 +194,7 @@ export class App {
       ['People', ['students', 'teachers', 'parents', 'admissions']],
       ['Academics', ['academic-years', 'classes', 'groups', 'subjects', 'homework', 'daily-activities', 'leaves', 'exams', 'timetable']],
       ['Operations', ['fee-structures', 'fee-invoices', 'transport', 'payroll', 'inventory', 'notifications', 'meetings']],
-      ['School life', ['events', 'certificates', 'portfolio', 'extra-curricular']],
+      ['School life', ['events', 'certificates', 'portfolio', 'extra-curricular', 'feedback']],
     ];
     const all = this.modules();
     const keyOf = (l: Link) => l.url.replace('/m/', '');

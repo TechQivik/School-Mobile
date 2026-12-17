@@ -31,6 +31,7 @@ export const routes: Routes = [
   { path: 'attendance', canActivate: [schoolGuard], loadComponent: () => import('./pages/attendance/attendance.page').then((m) => m.AttendancePage) },
   { path: 'attendance/staff', canActivate: [schoolGuard], data: { type: 'STAFF' }, loadComponent: () => import('./pages/attendance/attendance.page').then((m) => m.AttendancePage) },
   // weekly class timetable grid (same as the website's Class timetable) instead of the plain period list
+  { path: 'm/feedback', canActivate: [schoolGuard], loadComponent: () => import('./pages/school/feedback.page').then((m) => m.FeedbackPage) },
   { path: 'm/timetable', canActivate: [schoolGuard], loadComponent: () => import('./pages/school/timetable.page').then((m) => m.TimetablePage) },
   { path: 'm/:key', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-list/module-list.page').then((m) => m.ModuleListPage) },
   { path: 'm/:key/new', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-form/module-form.page').then((m) => m.ModuleFormPage) },

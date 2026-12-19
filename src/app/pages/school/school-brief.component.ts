@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular';
 import { AiService, BriefPerson, Lang, SchoolBrief } from '../../core/ai.service';
+import { AuthService } from '../../core/auth.service';
+import { getBrief, setBrief } from '../../core/brief-store';
 
 interface Chip { key: string; label: string; icon: string; count: number; tone: string; sub?: string; url?: string; }
 const fmtINR = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
@@ -17,12 +19,15 @@ const fmtINR = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN')
         <span class="ic"><ion-icon name="sparkles" /></span>
         <div class="tt"><b>Today at school</b><small>{{ b()?.facts?.['scope'] === 'your classes' ? 'Your classes' : 'Whole school' }} · by Qivi AI</small></div>
         <button class="lg" (click)="toggleLang()">{{ lang() === 'en' ? 'தமிழ்' : 'EN' }}</button>
-        <button class="rf" (click)="load(true)" [disabled]="busy()" aria-label="Refresh"><ion-icon name="refresh-outline" /></button>
+        @if (b()) { <button class="rf" (click)="load(true)" [disabled]="busy()" aria-label="Make a new summary"><ion-icon name="refresh-outline" /></button> }
       </div>
-      @if (busy() && !b()) {
+      @if (!busy() && !b() && !err()) {
+        <button class="get" (click)="load(false)"><ion-icon name="sparkles" /> Get today’s summary</button>
+        <div class="note">Absent students, fees due, leave, birthdays and more – made when you tap.</div>
+      } @else if (busy()) {
         <div class="ld"><span class="ai-orb"></span> <span class="ai-shine">Qivi is checking today’s records…</span></div>
       } @else if (err()) {
-        <div class="er">{{ err() }}</div>
+        <div class="er">{{ err() }}</div> <button class="get" (click)="load(false)">Try again</button>
       } @else if (b(); as d) {
         @if (d.summary) { <div class="sm ai-reveal">{{ d.summary }}</div> }
         @else if (d.aiError) { <div class="note">AI summary not available right now – here are today’s lists.</div> }
@@ -45,6 +50,7 @@ const fmtINR = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN')
     </section>
   `,
   styles: `
+    .get { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 14px; padding: 11px 16px; font: inherit; font-weight: 700; font-size: 15px; color: #fff; background: var(--tq-gradient); box-shadow: 0 8px 18px rgba(var(--ion-color-primary-rgb), .25); margin: 4px 0 6px; }
     .sb { margin: 14px 0 6px; padding: 16px; border-radius: 22px; background: linear-gradient(160deg, #ffffff, #f5f3ff); border: 1px solid #ebe5ff; box-shadow: 0 10px 24px rgba(79, 43, 216, 0.08); }
     .hd { display: flex; align-items: center; gap: 10px; }
     .ic { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-size: 20px; background: linear-gradient(135deg,#7c3aed,#1447e6); }
@@ -98,12 +104,19 @@ export class SchoolBriefComponent {
   });
   protected rows = computed<BriefPerson[]>(() => (this.b()?.lists?.[this.open()] || []) as BriefPerson[]);
 
-  ngOnInit() { this.load(); }
-  toggleLang() { this.lang.set(this.lang() === 'en' ? 'ta' : 'en'); this.load(true); }
+  private auth = inject(AuthService);
+  private who() { return `${this.auth.user()?.id}:school`; }
+  /** Shows today's summary only if it was already made on this phone – no AI call when Home opens. */
+  ngOnInit() { this.b.set(getBrief<SchoolBrief>(this.who(), this.lang())); }
+  toggleLang() {
+    this.lang.set(this.lang() === 'en' ? 'ta' : 'en');
+    const saved = getBrief<SchoolBrief>(this.who(), this.lang());
+    if (saved) this.b.set(saved); else if (this.b()) this.load(false);
+  }
 
   async load(refresh = false) {
     this.busy.set(true); this.err.set('');
-    try { this.b.set(await this.ai.schoolBrief(this.lang(), refresh)); }
+    try { const d = await this.ai.schoolBrief(this.lang(), refresh); this.b.set(d); setBrief(this.who(), this.lang(), d); }
     catch (e: any) { this.err.set(e?.message || 'Could not load today’s summary.'); }
     finally { this.busy.set(false); }
   }

@@ -110,6 +110,6 @@ export class FamilyDashComponent {
     const mods = this.auth.viewable();
     const has = (k: string) => mods.has(k);
     if (has('EXAMS')) this.api.get('/school/my-results', { childId }).then((r) => this.exams.set(r.data.exams || [])).catch(() => this.exams.set(null));
-    if (has('FEES')) this.api.get('/school/fee-invoices', { limit: 100 }).then((r) => this.fees.set((r.data.items || []).filter((i: any) => String(i.studentId?._id || i.studentId) === childId))).catch(() => this.fees.set(null));
+    if (has('FEES')) this.api.get('/school/fee-invoices', { limit: 50 }).then((r) => this.fees.set((r.data.items || []).filter((i: any) => String(i.studentId?._id || i.studentId) === childId))).catch(() => this.fees.set(null));
   }
 }

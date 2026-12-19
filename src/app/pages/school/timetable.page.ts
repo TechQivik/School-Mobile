@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
+import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonSpinner, IonTitle, IonToolbar, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FamilyService } from '../../core/family.service';
@@ -21,7 +21,7 @@ const blank = (n: number, from = 0): Row[] => Array.from({ length: n }, (_, i) =
 @Component({
   selector: 'app-timetable',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner],
+  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -30,6 +30,7 @@ const blank = (n: number, from = 0): Row[] => Array.from({ length: n }, (_, i) =
       </ion-toolbar>
     </ion-header>
     <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
         @if (family.isFamily()) {
           @if (family.children().length > 1) {
@@ -127,6 +128,8 @@ const blank = (n: number, from = 0): Row[] => Array.from({ length: n }, (_, i) =
   `,
 })
 export class TimetablePage {
+  /** Pull down to refresh. */
+  async pullRefresh(ev: any) { try { await this.ionViewWillEnter(); if (this.classId()) await this.load(); } finally { ev?.target?.complete?.(); } }
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);

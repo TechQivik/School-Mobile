@@ -247,7 +247,7 @@ export class ModuleDetailPage {
     const it = this.item();
     if (!it || this.mod?.key !== 'homework') return [];
     const signed = new Set((it.signatures || []).map((x: any) => String(x.studentId)));
-    return this.family.children().filter((c) => String(c.classId) === String(it.classId) && !signed.has(String(c._id)));
+    return this.family.children().filter((c) => String(c.classId) === String(it.classId?._id ?? it.classId) && !signed.has(String(c._id)));
   });
   protected signedCount = computed(() => (this.mod?.key === 'homework' && this.item() ? (this.item().signatures || []).length : null));
   protected mySigned = computed(() => {
@@ -281,7 +281,7 @@ export class ModuleDetailPage {
     const v = this.item()?.[k];
     if ((k === 'applicantId' || k === 'studentId') && this.family.nameOf(v)) return this.family.nameOf(v);
     if (k === 'classId') {
-      const c = this.family.children().find((x) => String(x.classId) === String(v) && x.className);
+      const c = this.family.children().find((x) => String(x.classId) === String(v?._id ?? v) && x.className);
       if (c) return c.className!;
     }
     if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}${p.approvalStatus === 'PENDING' ? ' · waiting for school' : p.approvalStatus === 'REJECTED' ? ' · rejected' : ''}`).join('\n') : '—';

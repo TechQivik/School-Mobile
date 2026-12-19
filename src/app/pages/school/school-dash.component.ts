@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CountUpDirective } from '../shared/count-up.directive';
 import { IonIcon } from '@ionic/angular';
 import { formatValue } from '../../core/modules';
 
@@ -9,7 +10,7 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
 @Component({
   selector: 'app-school-dash',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonIcon],
+  imports: [RouterLink, CountUpDirective, IonIcon],
   template: `
     @if (d(); as d) {
       <!-- plan (School Admin only) -->
@@ -33,7 +34,7 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
         @for (k of kpis(); track k.label) {
           <a class="kpi tq-card" [routerLink]="k.url">
             <span class="ki" [style.background]="k.bg" [style.color]="k.fg"><ion-icon [name]="k.icon" /></span>
-            <span class="kv">{{ k.value }}</span>
+            <span class="kv" [appCountUp]="k.value"></span>
             <span class="kl">{{ k.label }}</span>
             @if (k.sub) { <span class="ks">{{ k.sub }}</span> }
           </a>

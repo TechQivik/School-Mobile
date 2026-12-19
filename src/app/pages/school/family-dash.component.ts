@@ -24,7 +24,7 @@ const DAY = 86400000;
             <line x1="28" x2="312" [attr.y1]="y(g)" [attr.y2]="y(g)" class="grid" />
             <text x="22" [attr.y]="y(g) + 3" class="ax">{{ g }}</text>
           }
-          <polyline [attr.points]="points()" class="pl" />
+          <polyline [attr.points]="points()" class="pl tq-draw" />
           @for (p of trend(); track p.name; let i = $index) {
             <circle [attr.cx]="x(i)" [attr.cy]="y(p.pct)" r="4" class="pt" />
             <text [attr.x]="x(i)" [attr.y]="y(p.pct) - 8" class="pv">{{ p.pct }}</text>
@@ -40,7 +40,7 @@ const DAY = 86400000;
       <a class="fx-card box ring" routerLink="/m/fee-invoices">
         <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="feeSum().rate + '% paid'">
           <circle cx="21" cy="21" r="15.9" class="track" />
-          <circle cx="21" cy="21" r="15.9" class="val" [attr.stroke-dasharray]="feeSum().rate + ' ' + (100 - feeSum().rate)" stroke-dashoffset="25" />
+          <circle cx="21" cy="21" r="15.9" class="val tq-ring" [attr.stroke-dasharray]="feeSum().rate + ' ' + (100 - feeSum().rate)" stroke-dashoffset="25" />
           <text x="21" y="23.5" class="dv">{{ feeSum().rate }}%</text>
         </svg>
         <div class="leg">

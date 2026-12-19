@@ -38,7 +38,7 @@ const inr = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
               @for (x of r().feesByClass; track x.label + x.category) {
                 <div class="fc">
                   <div class="fl"><b>{{ x.label }}</b>@if (x.category === 'TRANSPORT') { <span class="tq-chip">Transport</span> }<span class="fr">{{ pctOf(x.collected, x.billed) }}%</span></div>
-                  <div class="fb"><span [style.width.%]="pctOf(x.collected, x.billed)"></span></div>
+                  <div class="fb"><span class="tq-grow" [style.width.%]="pctOf(x.collected, x.billed)"></span></div>
                   <small>{{ inr(x.collected) }} collected of {{ inr(x.billed) }} · {{ inr(x.due) }} due · {{ x.invoices }} invoice(s)</small>
                 </div>
               }

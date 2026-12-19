@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonIcon, IonSpinner } from '@ionic/angular';
+import { IonIcon } from '@ionic/angular';
 import { AiService, BriefPerson, Lang, SchoolBrief } from '../../core/ai.service';
 
 interface Chip { key: string; label: string; icon: string; count: number; tone: string; sub?: string; url?: string; }
@@ -10,9 +10,9 @@ const fmtINR = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN')
 @Component({
   selector: 'app-school-brief',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonIcon, IonSpinner],
+  imports: [RouterLink, IonIcon],
   template: `
-    <section class="sb">
+    <section class="sb ai-glow">
       <div class="hd">
         <span class="ic"><ion-icon name="sparkles" /></span>
         <div class="tt"><b>Today at school</b><small>{{ b()?.facts?.['scope'] === 'your classes' ? 'Your classes' : 'Whole school' }} · by Qivi AI</small></div>
@@ -20,11 +20,11 @@ const fmtINR = (n: number) => '₹' + Math.round(n || 0).toLocaleString('en-IN')
         <button class="rf" (click)="load(true)" [disabled]="busy()" aria-label="Refresh"><ion-icon name="refresh-outline" /></button>
       </div>
       @if (busy() && !b()) {
-        <div class="ld"><ion-spinner name="dots" /> Qivi is checking today’s records…</div>
+        <div class="ld"><span class="ai-orb"></span> <span class="ai-shine">Qivi is checking today’s records…</span></div>
       } @else if (err()) {
         <div class="er">{{ err() }}</div>
       } @else if (b(); as d) {
-        @if (d.summary) { <div class="sm">{{ d.summary }}</div> }
+        @if (d.summary) { <div class="sm ai-reveal">{{ d.summary }}</div> }
         @else if (d.aiError) { <div class="note">AI summary not available right now – here are today’s lists.</div> }
         <div class="chips">
           @for (c of chips(); track c.key) {

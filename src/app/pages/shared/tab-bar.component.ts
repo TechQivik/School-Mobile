@@ -6,9 +6,10 @@ import { IonIcon, MenuController, NavController } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 import { AiService } from '../../core/ai.service';
 import { UiService } from '../../core/ui.service';
+import { ChatBadgeService } from '../../core/chat-badge.service';
 import { can, findModule } from '../../core/modules';
 
-interface Tab { label: string; url?: string; icon: string; on: string; action?: 'add' | 'more'; mid?: boolean; match?: string; }
+interface Tab { label: string; url?: string; icon: string; on: string; action?: 'add' | 'more'; mid?: boolean; match?: string; badge?: number; }
 
 /**
  * Screens that are "top level" get the bottom menu; detail pages, forms and games don't
@@ -39,7 +40,9 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
           </button>
         } @else {
           <a [routerLink]="t.url" [class.on]="is(t)" [class.mid]="t.mid" [class.ai]="t.mid && t.url === '/ai'" [attr.aria-current]="is(t) ? 'page' : null">
-            @if (t.mid) { <span class="orb"><ion-icon [name]="t.icon" /></span> } @else { <ion-icon [name]="is(t) ? t.on : t.icon" /> }
+            @if (t.mid) { <span class="orb"><ion-icon [name]="t.icon" /></span> } @else {
+              <span class="ic"><ion-icon [name]="is(t) ? t.on : t.icon" />@if (t.badge) { <b class="badge" [attr.aria-label]="t.badge + ' unread'">{{ t.badge > 99 ? '99+' : t.badge }}</b> }</span>
+            }
             <span>{{ t.label }}</span>
           </a>
         }
@@ -54,7 +57,12 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
     a, button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #94a3b8;
       font: inherit; font-size: 11px; font-weight: 650; padding: 4px 0; position: relative; background: none; border: 0; cursor: pointer; }
     a span, button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    ion-icon { font-size: 23px; }
+    ion-icon { font-size: 23px; transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
+    .ic { position: relative; display: inline-flex; overflow: visible !important; }
+    a.on .ic ion-icon { transform: translateY(-2px) scale(1.12); }
+    .badge { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: #ef4444; color: #fff;
+      font-size: 10.5px; font-weight: 800; line-height: 18px; text-align: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(239,68,68,.45); animation: pop .35s cubic-bezier(.34,1.56,.64,1); }
+    @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
     a.on { color: var(--tq-blue); }
     a.on:not(.mid)::after { content: ''; position: absolute; top: -8px; width: 22px; height: 3px; border-radius: 0 0 4px 4px; background: var(--tq-blue); }
     .mid { margin-top: -28px; color: var(--tq-text); }
@@ -69,6 +77,7 @@ export class TabBarComponent {
   private auth = inject(AuthService);
   private ai = inject(AiService);
   private ui = inject(UiService);
+  protected chat = inject(ChatBadgeService);
   private nav = inject(NavController);
   private menu = inject(MenuController);
   private router = inject(Router);
@@ -90,17 +99,19 @@ export class TabBarComponent {
     const att = mods.has('STUDENT_ATTENDANCE') ? ({ label: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline', on: 'checkmark-done' } as Tab) : null;
     const add: Tab = { label: 'Add', icon: 'add', on: 'add', action: 'add', mid: true };
     const m = (key: string, label: string, icon: string, on: string): Tab | null => (this.mod(key) ? { label, url: `/m/${key}`, icon, on, match: `/m/${key}` } : null);
+    // Chats with the unread count (parents, teachers, School Admin – when CHAT is in the plan)
+    const chat: Tab | null = this.chat.enabled() ? { label: 'Chats', url: '/m/chat', icon: 'chatbubbles-outline', on: 'chatbubbles', match: '/m/chat', badge: this.chat.count() } : null;
     let list: (Tab | null)[];
     if (role === 'SUPER_ADMIN') {
       list = [{ label: 'Dashboard', url: '/admin', icon: 'speedometer-outline', on: 'speedometer' }, { label: 'Schools', url: '/admin/schools', icon: 'business-outline', on: 'business', match: '/admin/schools' },
         add, { label: 'Plans', url: '/admin/subscriptions', icon: 'card-outline', on: 'card', match: '/admin/subscriptions' }, more];
     } else if (role === 'SCHOOL_ADMIN') {
-      list = [home, m('students', 'Students', 'people-outline', 'people') || att, add, m('fee-invoices', 'Fees', 'wallet-outline', 'wallet') || m('notifications', 'Notices', 'notifications-outline', 'notifications'), more];
+      list = [home, m('students', 'Students', 'people-outline', 'people') || att, add, chat || m('fee-invoices', 'Fees', 'wallet-outline', 'wallet') || m('notifications', 'Notices', 'notifications-outline', 'notifications'), more];
     } else if (role === 'TEACHER') {
-      list = [home, att || m('students', 'Students', 'people-outline', 'people'), add, m('homework', 'Homework', 'book-outline', 'book') || m('notifications', 'Notices', 'notifications-outline', 'notifications'), more];
+      list = [home, att || m('students', 'Students', 'people-outline', 'people'), add, chat || m('homework', 'Homework', 'book-outline', 'book') || m('notifications', 'Notices', 'notifications-outline', 'notifications'), more];
     } else {
       // parents & students
-      list = [home, { label: 'Learn', url: '/learn', icon: 'game-controller-outline', on: 'game-controller' },
+      list = [home, chat || { label: 'Learn', url: '/learn', icon: 'game-controller-outline', on: 'game-controller' },
         this.ai.enabled() ? { label: 'Ask Qivi', url: '/ai', icon: 'sparkles', on: 'sparkles', mid: true } : null,
         m('notifications', 'Notices', 'notifications-outline', 'notifications'), { label: 'Me', url: '/profile', icon: 'person-circle-outline', on: 'person-circle' }];
     }

@@ -1,12 +1,21 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
-import { LinkTextComponent } from '../shared/link-text.component';
+import { LinkTextComponent, copyText } from '../shared/link-text.component';
+import { FilesService } from '../../core/files.service';
+import { ChatBadgeService } from '../../core/chat-badge.service';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 import { CHAT_LANGS, chatLangs, dayLabel, langName, saveChatLangs } from './chat-shared';
 
-interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?: string; trLang?: string; showTr?: boolean; trBusy?: boolean; }
+interface Attach { fileId: string; name: string; mimeType: string; size: number; thumb?: string }
+interface Msg {
+  _id: string; text: string; mine: boolean; createdAt: string; tr?: string; trLang?: string; showTr?: boolean; trBusy?: boolean;
+  replyTo?: { postId: string; text: string; mine: boolean; hasAttachment?: boolean } | null;
+  reactions?: { emoji: string; count: number; mine: boolean }[];
+  attachment?: Attach | null;
+}
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
 /**
  * One parent ↔ teacher conversation. New messages arrive every few seconds while the screen is open (and by push
@@ -32,23 +41,64 @@ interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?
         }
         @for (m of msgs(); track m._id; let i = $index) {
           @if (i === 0 || day(m.createdAt) !== day(msgs()[i - 1].createdAt)) { <div class="day"><span>{{ day(m.createdAt) }}</span></div> }
-          <div class="row" [class.me]="m.mine">
-            <div class="bub" [class.mine]="m.mine">
-              <app-link-text class="txt" [text]="m.showTr && m.tr ? m.tr : m.text" />
+          <div class="row" [class.me]="m.mine" [class.picked]="picked()?._id === m._id" [attr.id]="'m-' + m._id"
+            (pointerdown)="pressStart(m, $event)" (pointerup)="pressEnd()" (pointerleave)="pressEnd()" (pointercancel)="pressEnd()" (contextmenu)="$event.preventDefault(); pick(m)">
+            <div class="bub" [class.mine]="m.mine" [class.flash]="flash() === m._id">
+              @if (m.replyTo; as q) {
+                <button class="quote" type="button" (click)="jumpTo(q.postId)"><b>{{ q.mine ? 'You' : (thread()?.title || 'Them') }}</b><span>{{ q.hasAttachment && !q.text ? '📎 Attachment' : q.text }}</span></button>
+              }
+              @if (m.attachment; as a) {
+                @if (isPhoto(a)) {
+                  <button class="photo" type="button" (click)="openFile(m)" aria-label="Open photo">
+                    @if (a.thumb) { <img [src]="a.thumb" alt="Photo" /> } @else { <span class="ph">📷 Photo</span> }
+                  </button>
+                } @else {
+                  <button class="file" type="button" (click)="openFile(m)"><span class="fi">PDF</span><span class="fn"><b>{{ a.name }}</b><small>{{ size(a.size) }} · tap to open</small></span></button>
+                }
+              }
+              @if (m.text) { <app-link-text class="txt" [text]="m.showTr && m.tr ? m.tr : m.text" /> }
               <div class="meta">
-                @if (!m.mine || m.tr) {
+                @if (m.text && (!m.mine || m.tr)) {
                   <button class="trb" (click)="translate(m)" [disabled]="m.trBusy">{{ m.trBusy ? '…' : m.showTr ? 'Show original' : '🌐 ' + langName(langs().read) }}</button>
                 }
                 <span>{{ time(m.createdAt) }}</span>
                 @if (m.mine && m._id === lastMineId()) { <span class="tick" [class.seen]="seen()">{{ seen() ? '✓✓ Seen' : '✓ Sent' }}</span> }
               </div>
+              @if (m.reactions?.length) {
+                <div class="reacts">@for (r of m.reactions; track r.emoji) { <button type="button" [class.mine]="r.mine" (click)="react(m, r.emoji)" [disabled]="thread()?.readOnly">{{ r.emoji }}@if (r.count > 1) { <small>{{ r.count }}</small> }</button> }</div>
+              }
             </div>
           </div>
         }
       </div>
     </ion-content>
+    @if (picked(); as pm) {
+      <div class="scrim" (click)="picked.set(null)"></div>
+      <div class="actions" role="dialog" aria-label="Message actions">
+        @if (!thread()?.readOnly) {
+          <div class="emojis">@for (e of reactions; track e) { <button type="button" [class.on]="myReaction(pm) === e" (click)="react(pm, e)" [attr.aria-label]="'React ' + e">{{ e }}</button> }</div>
+        }
+        <div class="acts">
+          @if (!thread()?.readOnly) { <button type="button" (click)="reply(pm)"><ion-icon name="arrow-undo-outline" /> Reply</button> }
+          @if (pm.text) { <button type="button" (click)="copy(pm)"><ion-icon name="copy-outline" /> Copy</button> }
+          @if (pm.attachment) { <button type="button" (click)="openFile(pm); picked.set(null)"><ion-icon name="open-outline" /> Open</button> }
+        </div>
+      </div>
+    }
+    @if (viewer(); as v) {
+      <div class="viewer" (click)="closeViewer()"><img [src]="v" alt="Photo" /><button type="button" class="vx" aria-label="Close">✕</button></div>
+    }
     @if (!thread()?.readOnly) {
       <ion-footer class="ion-no-border foot">
+        @if (replyingTo(); as r) {
+          <div class="pre rp"><span class="bar"></span><span class="pt"><b>Replying to {{ r.mine ? 'yourself' : (thread()?.title || 'them') }}</b><small>{{ r.text || (r.attachment ? '📎 ' + r.attachment.name : '') }}</small></span><button type="button" (click)="replyingTo.set(null)" aria-label="Cancel reply">✕</button></div>
+        }
+        @if (attach(); as a) {
+          <div class="pre at">
+            @if (a.thumb) { <img [src]="a.thumb" alt="" /> } @else { <span class="fi">PDF</span> }
+            <span class="pt"><b>{{ a.name }}</b><small>{{ size(a.size) }} · add a message (optional)</small></span><button type="button" (click)="attach.set(null)" aria-label="Remove attachment">✕</button>
+          </div>
+        }
         @if (fix(); as f) {
           <div class="fix ai-reveal ai-glow">
             <div class="fh">✨ Suggested correction</div>
@@ -62,8 +112,9 @@ interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?
           <button (click)="translateDraft()" [disabled]="!draft().trim() || !!busy()">{{ busy() === 'tr' ? 'Translating…' : '🌐 To ' + langName(langs().write) }}</button>
         </div>
         <div class="composer">
+          <label class="clip" aria-label="Attach a photo or PDF"><input type="file" hidden accept="image/jpeg,image/png,application/pdf" (change)="pickFile($event)" /><ion-icon name="attach-outline" /></label>
           <textarea rows="1" [value]="draft()" (input)="onType($any($event.target))" placeholder="Type a message" maxlength="2000" aria-label="Message"></textarea>
-          <button class="send" (click)="send()" [disabled]="!draft().trim() || busy() === 'send'" aria-label="Send"><ion-icon name="send" /></button>
+          <button class="send" (click)="send()" [disabled]="(!draft().trim() && !attach()) || busy() === 'send'" aria-label="Send"><ion-icon name="send" /></button>
         </div>
       </ion-footer>
     } @else {
@@ -98,12 +149,47 @@ interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?
     .fc { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: #475569; } .fc span { background: #fff; border-radius: 8px; padding: 3px 7px; } .fc s { color: #dc2626; } .fc b { color: #15803d; }
     .fb { display: flex; gap: 8px; justify-content: flex-end; } .fb button { border: 0; border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 700; font-size: 13.5px; }
     .ghost { background: #e2e8f0; color: #334155; } .use { background: #4f46e5; color: #fff; }
+    .row { touch-action: pan-y; -webkit-touch-callout: none; transition: transform .2s; }
+    .row.picked .bub { transform: scale(1.03); box-shadow: 0 10px 30px rgba(15,23,42,.18); position: relative; z-index: 31; }
+    .bub { transition: transform .2s cubic-bezier(.34,1.56,.64,1), box-shadow .2s; animation: bubIn .35s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes bubIn { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+    .bub.flash { animation: flash 1.2s ease; } @keyframes flash { 0%, 100% { box-shadow: 0 1px 2px rgba(15,23,42,.06); } 30% { box-shadow: 0 0 0 4px rgba(var(--ion-color-primary-rgb), .35); } }
+    .quote { display: grid; text-align: left; width: 100%; border: 0; border-left: 3px solid var(--tq-blue); background: rgba(15,23,42,.05); border-radius: 8px; padding: 5px 8px; margin-bottom: 5px; font: inherit; }
+    .quote b { font-size: 12px; color: var(--tq-blue); } .quote span { font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .photo { border: 0; padding: 0; background: none; display: block; margin-bottom: 4px; } .photo img { display: block; max-width: 220px; max-height: 260px; border-radius: 12px; object-fit: cover; }
+    .ph { display: inline-block; padding: 30px 40px; background: #e2e8f0; border-radius: 12px; }
+    .file { display: flex; align-items: center; gap: 10px; border: 0; background: rgba(15,23,42,.05); border-radius: 12px; padding: 8px 10px; font: inherit; text-align: left; margin-bottom: 4px; max-width: 240px; }
+    .fi { flex: none; width: 38px; height: 44px; border-radius: 8px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+    .fn { display: grid; min-width: 0; } .fn b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fn small { font-size: 11.5px; color: #64748b; }
+    .reacts { display: flex; gap: 4px; margin: 4px 0 -14px; justify-content: flex-end; }
+    .reacts button { border: 1px solid #e2e8f0; background: #fff; border-radius: 99px; padding: 1px 7px; font-size: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.1); animation: pop .3s cubic-bezier(.34,1.56,.64,1); }
+    .reacts button.mine { border-color: var(--tq-blue); background: #eef3ff; } .reacts small { font-size: 11px; margin-left: 2px; color: #475569; }
+    .row:has(.reacts) { margin-bottom: 14px; }
+    @keyframes pop { from { transform: scale(0); } }
+    .scrim { position: fixed; inset: 0; background: rgba(15,23,42,.35); backdrop-filter: blur(2px); z-index: 30; animation: fade .2s ease; }
+    @keyframes fade { from { opacity: 0; } }
+    .actions { position: fixed; left: 12px; right: 12px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 32; background: #fff; border-radius: 22px; padding: 12px; box-shadow: 0 20px 50px rgba(15,23,42,.3); animation: up .28s cubic-bezier(.2,.8,.2,1); }
+    @keyframes up { from { transform: translateY(30px); opacity: 0; } }
+    .emojis { display: flex; justify-content: space-between; padding: 4px 4px 10px; border-bottom: 1px solid #f1f5f9; }
+    .emojis button { border: 0; background: #f8fafc; width: 46px; height: 46px; border-radius: 50%; font-size: 24px; transition: transform .15s; animation: pop .3s cubic-bezier(.34,1.56,.64,1) both; }
+    .emojis button:nth-child(2) { animation-delay: .03s; } .emojis button:nth-child(3) { animation-delay: .06s; } .emojis button:nth-child(4) { animation-delay: .09s; } .emojis button:nth-child(5) { animation-delay: .12s; } .emojis button:nth-child(6) { animation-delay: .15s; }
+    .emojis button:active { transform: scale(1.3); } .emojis button.on { background: #e0e7ff; box-shadow: 0 0 0 2px var(--tq-blue); }
+    .acts { display: flex; gap: 8px; padding-top: 10px; } .acts button { flex: 1; height: 46px; border: 0; border-radius: 14px; background: #f1f5f9; font: inherit; font-weight: 700; font-size: 14.5px; color: #0f172a; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .viewer { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.92); display: grid; place-items: center; animation: fade .2s ease; } .viewer img { max-width: 100%; max-height: 100%; }
+    .vx { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 18px; }
+    .pre { display: flex; align-items: center; gap: 10px; background: #f8fafc; border-radius: 14px; padding: 8px 10px; margin-bottom: 6px; animation: up .22s ease; }
+    .pre .bar { width: 3px; align-self: stretch; border-radius: 3px; background: var(--tq-blue); } .pre img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+    .pt { flex: 1; min-width: 0; display: grid; } .pt b { font-size: 12.5px; color: var(--tq-blue); } .pt small { font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pre button { border: 0; background: #e2e8f0; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; color: #334155; }
+    .clip { width: 42px; height: 46px; flex: none; display: grid; place-items: center; font-size: 24px; color: #64748b; cursor: pointer; }
     .ro { background: #fff; border-top: 1px solid var(--tq-border); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); font-size: 13px; color: var(--tq-muted); text-align: center; }
   `,
 })
 export class ChatPage {
   private api = inject(ApiService);
   private ui = inject(UiService);
+  private files = inject(FilesService);
+  private badge = inject(ChatBadgeService);
   private id = inject(ActivatedRoute).snapshot.paramMap.get('id')!;
   private content = viewChild<ElementRef>('content');
   protected thread = signal<any>(null);
@@ -127,7 +213,7 @@ export class ChatPage {
     await this.load();
     this.timer = setInterval(() => this.poll(), 5000);
   }
-  ionViewWillLeave() { clearInterval(this.timer); }
+  ionViewWillLeave() { clearInterval(this.timer); this.badge.refresh(); }
 
   private scroll(ms = 200) { setTimeout(() => (this.content()?.nativeElement as any)?.scrollToBottom?.(ms), 60); }
 
@@ -135,17 +221,26 @@ export class ChatPage {
     try {
       const d = (await this.api.get(`/school/chat/threads/${this.id}/messages`, { limit: 100 })).data;
       this.thread.set(d.thread); this.msgs.set(d.items); this.otherUnread.set(d.otherUnread || 0);
+      if (d.now) this.since = new Date(d.now).toISOString();
       this.scroll(0);
     } catch (e) { this.ui.error(e); } finally { this.loading.set(false); }
   }
+  private since = '';
+  /** New messages and changed ones (reactions) since the last check; servers without "since" fall back to "after". */
   private async poll() {
     const last = this.msgs().at(-1)?.createdAt;
     try {
-      const d = (await this.api.get(`/school/chat/threads/${this.id}/messages`, last ? { after: last } : { limit: 100 })).data;
+      const q = this.since ? { since: this.since } : last ? { after: last } : { limit: 100 };
+      const d = (await this.api.request<any>(`/school/chat/threads/${this.id}/messages`, { query: q })).data;
       this.otherUnread.set(d.otherUnread || 0);
+      if (d.now) this.since = new Date(d.now).toISOString();
+      const items = d.items as Msg[];
+      if (!items.length) return;
+      const byId = new Map(items.map((m) => [m._id, m]));
       const known = new Set(this.msgs().map((m) => m._id));
-      const fresh = (d.items as Msg[]).filter((m) => !known.has(m._id));
-      if (fresh.length) { this.msgs.update((l) => [...l, ...fresh]); this.scroll(); }
+      const fresh = items.filter((m) => !known.has(m._id));
+      this.msgs.update((l) => [...l.map((m) => (byId.has(m._id) ? { ...m, ...byId.get(m._id)!, tr: m.tr, trLang: m.trLang, showTr: m.showTr } : m)), ...fresh]);
+      if (fresh.length) this.scroll();
     } catch { /* offline: try again next tick */ }
   }
 
@@ -155,12 +250,16 @@ export class ChatPage {
   }
   async send() {
     const text = this.draft().trim();
-    if (!text || this.busy() === 'send') return;
+    const a = this.attach();
+    if ((!text && !a) || this.busy() === 'send') return;
     this.busy.set('send');
     try {
-      const d = (await this.api.post(`/school/chat/threads/${this.id}/messages`, { text })).data;
+      const body: any = { text };
+      if (this.replyingTo()) body.replyToId = this.replyingTo()!._id;
+      if (a) body.attachment = { name: a.name, mimeType: a.mimeType, data: a.data, thumb: a.thumb };
+      const d = (await this.api.post(`/school/chat/threads/${this.id}/messages`, body)).data;
       this.msgs.update((l) => [...l, d.message]); this.otherUnread.update((n) => n + 1);
-      this.draft.set(''); this.fix.set(null);
+      this.draft.set(''); this.fix.set(null); this.replyingTo.set(null); this.attach.set(null);
       const ta = document.querySelector('app-chat textarea') as HTMLTextAreaElement | null; if (ta) { ta.value = ''; ta.style.height = 'auto'; }
       this.scroll();
     } catch (e) { this.ui.error(e); } finally { this.busy.set(''); }
@@ -194,6 +293,78 @@ export class ChatPage {
   }
   private patch(id: string, p: Partial<Msg>) { this.msgs.update((l) => l.map((m) => (m._id === id ? { ...m, ...p } : m))); }
 
+  // ---- long-press a message: react, reply, copy
+  protected reactions = REACTIONS;
+  protected picked = signal<Msg | null>(null);
+  protected replyingTo = signal<Msg | null>(null);
+  protected flash = signal('');
+  private pressTimer: any = null;
+  pressStart(m: Msg, ev: PointerEvent) {
+    if ((ev.target as HTMLElement).closest('a, button')) return;
+    clearTimeout(this.pressTimer);
+    this.pressTimer = setTimeout(() => this.pick(m), 450);
+  }
+  pressEnd() { clearTimeout(this.pressTimer); }
+  pick(m: Msg) { this.picked.set(m); try { (navigator as any).vibrate?.(12); } catch { /* */ } }
+  myReaction(m: Msg) { return m.reactions?.find((r) => r.mine)?.emoji || ''; }
+  async react(m: Msg, emoji: string) {
+    this.picked.set(null);
+    if (this.thread()?.readOnly) return;
+    // show it at once, then save
+    const before = m.reactions || [];
+    const mine = before.find((r) => r.mine);
+    let next = before.map((r) => (r.mine ? { ...r, count: r.count - 1, mine: false } : r)).filter((r) => r.count > 0);
+    if (mine?.emoji !== emoji) {
+      const ex = next.find((r) => r.emoji === emoji);
+      next = ex ? next.map((r) => (r.emoji === emoji ? { ...r, count: r.count + 1, mine: true } : r)) : [...next, { emoji, count: 1, mine: true }];
+    }
+    this.patch(m._id, { reactions: next });
+    try {
+      const d = (await this.api.put(`/school/chat/threads/${this.id}/messages/${m._id}/reaction`, { emoji })).data;
+      this.patch(m._id, { reactions: d.message.reactions });
+    } catch (e) { this.patch(m._id, { reactions: before }); this.ui.error(e); }
+  }
+  reply(m: Msg) {
+    this.picked.set(null); this.replyingTo.set(m);
+    setTimeout(() => (document.querySelector('app-chat textarea') as HTMLTextAreaElement | null)?.focus(), 50);
+  }
+  async copy(m: Msg) { this.picked.set(null); (await copyText(m.text)) ? this.ui.toast('Message copied', 'success') : this.ui.toast('Could not copy.', 'danger'); }
+  jumpTo(id: string) {
+    const el = document.getElementById('m-' + id);
+    if (!el) { this.ui.toast('That message is further up.'); return; }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.flash.set(id); setTimeout(() => this.flash.set(''), 1300);
+  }
+
+  // ---- photos & PDFs
+  protected attach = signal<{ name: string; mimeType: string; size: number; data: string; thumb?: string } | null>(null);
+  protected viewer = signal('');
+  protected isPhoto = (a: Attach) => a.mimeType.startsWith('image/');
+  protected size = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  async pickFile(ev: Event) {
+    const inp = ev.target as HTMLInputElement, f = inp.files?.[0]; inp.value = '';
+    if (!f) return;
+    try {
+      if (f.type === 'application/pdf') {
+        if (f.size > 3 * 1048576) { this.ui.toast('PDF is too large (max 3 MB).', 'danger'); return; }
+        const data = await readAsDataUrl(f);
+        this.attach.set({ name: f.name, mimeType: f.type, size: f.size, data });
+      } else if (/^image\/(jpeg|png)$/.test(f.type)) {
+        const { full, thumb, size } = await shrinkPhoto(f);
+        this.attach.set({ name: f.name.replace(/\.\w+$/, '') + '.jpg', mimeType: 'image/jpeg', size, data: full, thumb });
+      } else this.ui.toast('You can send photos (JPG, PNG) and PDF files.', 'danger');
+    } catch { this.ui.toast('Could not read that file.', 'danger'); }
+  }
+  async openFile(m: Msg) {
+    const a = m.attachment; if (!a) return;
+    try {
+      const { blob, name } = await this.api.download(`/school/chat/threads/${this.id}/files/${a.fileId}`, a.name);
+      if (this.isPhoto(a)) this.viewer.set(URL.createObjectURL(blob));
+      else await this.files.saveBlob(blob, name || a.name, a.name);
+    } catch (e) { this.ui.error(e); }
+  }
+  closeViewer() { const v = this.viewer(); if (v) URL.revokeObjectURL(v); this.viewer.set(''); }
+
   async pickLangs() {
     const read = await this.ui.choose('Translate messages I receive into', CHAT_LANGS.map(([value, text]) => ({ text, value })));
     if (!read) return;
@@ -202,4 +373,26 @@ export class ChatPage {
     this.langs.set(v); saveChatLangs(v);
     this.msgs.update((l) => l.map((m) => ({ ...m, showTr: false })));
   }
+}
+
+function readAsDataUrl(f: Blob): Promise<string> {
+  return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(f); });
+}
+/** Photo → JPEG up to 1600 px (under ~1 MB) + a 320 px preview for the chat bubble. */
+async function shrinkPhoto(f: File): Promise<{ full: string; thumb: string; size: number }> {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const draw = (max: number, q: number) => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', q);
+    };
+    let q = 0.82, full = draw(1600, q);
+    while (full.length * 0.75 > 1.2 * 1048576 && q > 0.45) { q -= 0.12; full = draw(1600, q); }
+    let tq = 0.6, thumb = draw(320, tq);
+    while (thumb.length > 38000 && tq > 0.3) { tq -= 0.1; thumb = draw(260, tq); }
+    return { full, thumb, size: Math.round(full.length * 0.75) };
+  } finally { URL.revokeObjectURL(url); }
 }

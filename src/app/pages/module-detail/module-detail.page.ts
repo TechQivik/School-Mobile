@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-  ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, NavController,
-} from '@ionic/angular';
+  ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, NavController, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { FamilyService } from '../../core/family.service';
+import { LinkTextComponent, copyText, hasLink } from '../shared/link-text.component';
 import { ApiService } from '../../core/api.service';
 import { AiService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
@@ -13,12 +13,13 @@ import { NamesService } from '../../core/names.service';
 import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 
+const isId = (v: any) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v) || (!!v && typeof v === 'object' && typeof v._id === 'string' && Object.keys(v).length === 1);
 const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_', 'photoUrl', 'history', 'password']);
 
 @Component({
   selector: 'app-module-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonButton, IonIcon, IonSpinner],
+  imports: [LinkTextComponent, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonButton, IonIcon, IonSpinner, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -35,6 +36,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
       </ion-toolbar>
     </ion-header>
     <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
         @if (!item() && !error()) {
           <div class="tq-empty"><ion-spinner /></div>
@@ -52,6 +54,9 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
               <span [class]="'tq-chip ' + chip(item()[mod!.badgeField])">{{ fmt(item()[mod!.badgeField]) }}</span>
             }
           </section>
+          @if (meetingLink()) {
+            <div class="join"><a [href]="joinHref()" target="_blank" rel="noopener"><ion-icon name="videocam" /> Join meeting</a><button type="button" (click)="copyLink()"><ion-icon name="copy-outline" /> Copy link</button></div>
+          }
 
           <div class="tq-section-title">Details</div>
           <section class="tq-card fields">
@@ -73,7 +78,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
                     </div>
                   } @else { <div class="v">—</div> }
                 } @else {
-                  <div class="v">{{ show(k) }}</div>
+                  @if (linky(k)) { <app-link-text class="v" [text]="item()[k]" /> } @else { <div class="v sel">{{ show(k) }}</div> }
                 }
               </div>
             }
@@ -83,10 +88,6 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
                 <div class="v">{{ signedCount() }}{{ mySigned() ? ' · signed by you ✓' : '' }}</div>
               </div>
             }
-            <div class="field">
-              <div class="k">Record ID</div>
-              <div class="v mono">{{ item()._id }}</div>
-            </div>
           </section>
 
           @if (canTranslate()) {
@@ -122,6 +123,9 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
     </ion-content>
   `,
   styles: `
+    .sel { -webkit-user-select: text; user-select: text; }
+    .join { display: flex; gap: 10px; margin: 4px 0 14px; } .join a, .join button { flex: 1; height: 48px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 750; font-size: 15px; text-decoration: none; }
+    .join a { background: var(--tq-gradient); color: #fff; box-shadow: 0 8px 18px rgba(var(--ion-color-primary-rgb), .25); } .join button { border: 1.5px solid #dbe4ff; background: #fff; color: var(--tq-blue); }
     .ftab { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
     .ftab th { text-align: left; font-size: 11.5px; color: var(--tq-muted); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--tq-border); }
     .ftab td { padding: 8px 4px; border-bottom: 1px solid #f1f5f9; } .ftab .r { text-align: right; white-space: nowrap; }
@@ -151,6 +155,8 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
   `,
 })
 export class ModuleDetailPage {
+  /** Pull down to refresh. */
+  async pullRefresh(ev: any) { try { await this.load(); } finally { ev?.target?.complete?.(); } }
   private api = inject(ApiService);
   private router = inject(Router);
   protected ai = inject(AiService);
@@ -259,8 +265,16 @@ export class ModuleDetailPage {
     if (!it || !this.mod) return [];
     const ordered = [...this.mod.fields.map((f) => f.key), ...Object.keys(it)];
     const virtual = this.mod.key === 'fee-invoices' ? ['balance'] : [];
-    return [...new Set([...ordered, ...virtual])].filter((k) => !HIDDEN.has(k) && k !== this.mod!.titleField && k !== this.mod!.badgeField && k !== 'createdAt' && (k in it || virtual.includes(k)));
+    // never show internal record ids: only fields we can turn into names (class, student, teacher…) are kept
+    const rawId = (k: string) => !REF_KEYS[k] && (isId(it[k]) || (Array.isArray(it[k]) && it[k].length > 0 && it[k].every(isId)));
+    return [...new Set([...ordered, ...virtual])].filter((k) => !HIDDEN.has(k) && k !== this.mod!.titleField && k !== this.mod!.badgeField && k !== 'createdAt' && !k.startsWith('_') && !rawId(k) && (k in it || virtual.includes(k)));
   });
+
+  /** Text fields that contain a web link (meeting links, links in notices) get Open / Copy. */
+  protected linky(k: string) { const v = this.item()?.[k]; return typeof v === 'string' && !REF_KEYS[k] && hasLink(v); }
+  protected meetingLink = computed(() => (this.mod?.key === 'meetings' && hasLink(this.item()?.link) ? String(this.item().link).trim() : ''));
+  protected joinHref = computed(() => { const u = this.meetingLink(); return /^https?:\/\//i.test(u) ? u : 'https://' + u; });
+  async copyLink() { (await copyText(this.joinHref())) ? this.ui.toast('Meeting link copied – paste it anywhere', 'success') : this.ui.toast('Could not copy the link.', 'danger'); }
 
   /** Shows names instead of raw ids (the parent's own child, or the linked class / student / subject …). */
   protected show(k: string) {

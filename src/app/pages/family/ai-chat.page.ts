@@ -17,7 +17,7 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
       <ion-toolbar class="aitb">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <div class="who">
-          <span class="ava"><ion-icon name="sparkles" /></span>
+          <span class="ava" [class.ai-think]="busy()"><ion-icon name="sparkles" /></span>
           <span><b>Qivi</b><small>{{ busy() ? 'typing…' : 'Your school AI helper' }}</small></span>
         </div>
         <ion-buttons slot="end">
@@ -38,7 +38,7 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
       <div class="thread">
         @if (!msgs().length) {
           <div class="hero fx-up">
-            <div class="big"><ion-icon name="sparkles" /></div>
+            <div class="big ai-surface ai-halo"><ion-icon name="sparkles" /></div>
             <h2>Hi {{ firstName() }}! I’m <span class="fx-ai-text">Qivi</span></h2>
             <p>Ask me about {{ childName() }}’s homework, timetable, fees, exams or school notices – or anything you want to learn.</p>
           </div>
@@ -51,9 +51,9 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
         @for (m of msgs(); track $index) {
           <div class="row" [class.me]="m.role === 'user'">
             @if (m.role === 'assistant') { <span class="mini"><ion-icon name="sparkles" /></span> }
-            <div class="bub fx-pop" [class.err]="m.error">
+            <div class="bub" [class.fx-pop]="m.role === 'user'" [class.ai-reveal]="m.role !== 'user'" [class.err]="m.error">
               @if (m.busy) {
-                <span class="dots"><i></i><i></i><i></i></span>
+                <span class="thinking"><span class="ai-orb"></span><span class="ai-shine">Qivi is thinking…</span></span>
               } @else {
                 <div class="txt">{{ m.showTa && m.tamil ? m.tamil : m.content }}</div>
                 @if (m.role === 'assistant' && !m.error) {
@@ -81,6 +81,10 @@ interface Msg { role: 'user' | 'assistant'; content: string; tamil?: string; sho
     </ion-footer>
   `,
   styles: `
+    .thinking { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+    .ai-halo { box-shadow: 0 0 0 0 rgba(124,58,237,.35); animation: aiShift 9s ease-in-out infinite, halo 2.4s ease-out infinite !important; }
+    @keyframes halo { 0% { box-shadow: 0 0 0 0 rgba(124,58,237,.35); } 100% { box-shadow: 0 0 0 22px rgba(124,58,237,0); } }
+    .ai-think { animation: orbPulse 1.2s ease-in-out infinite; }
     .aitb { --background: #fff; --border-width: 0; }
     .who { display: flex; align-items: center; gap: 10px; padding-left: 4px; }
     .who b { display: block; font-size: 16px; }

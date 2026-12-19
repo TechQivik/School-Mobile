@@ -114,7 +114,7 @@ export class PushService {
     await PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
       const data = a.notification?.data || {};
       // screen by type (the server also sends a url); period reminders open the teacher's week
-      const bySource: Record<string, string> = { TIMETABLE_REMINDER: '/m/timetable', RESULTS: '/exams/results', MARKS: '/exams/results', LEAVE_DECISION: '/m/leaves', FEEDBACK: '/m/feedback', FEE_DUE: '/m/fee-invoices', FEE_PAYMENT: '/m/fee-invoices', HOMEWORK: '/m/homework', MEETING: '/m/meetings' };
+      const bySource: Record<string, string> = { TIMETABLE_REMINDER: '/m/timetable', RESULTS: '/exams/results', MARKS: '/exams/results', LEAVE_DECISION: '/m/leaves', FEEDBACK: '/m/feedback', FEE_DUE: '/m/fee-invoices', FEE_PAYMENT: '/m/fee-invoices', HOMEWORK: '/m/homework', MEETING: '/m/meetings', CHAT: '', EXTRA_SESSION_REMINDER: '/m/notifications', GATE_PASS_DECISION: '/m/notifications' };
       const url = String(bySource[data.source] || data.url || '/m/notifications');
       if (data.notificationId) this.api.patch(`/school/notifications/${data.notificationId}/read`, {}).catch(() => {});
       if (!url.startsWith('/')) return;

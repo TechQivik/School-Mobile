@@ -1,3 +1,4 @@
+import { applySchoolTheme, resetSchoolTheme } from './theme';
 import { withIncluded } from './modules';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -29,6 +30,8 @@ export class AuthService {
   /** What this role may do per module (view / create / edit / delete), from the school's role settings. */
   readonly permissions = signal<Record<string, string[]> | null>(null);
   /** Subscription end date of the school (from /school/tenant). */
+  /** School name from the server (shown on the home screen). */
+  readonly schoolName = signal('');
   readonly planEnds = signal<string | null>(null);
   /** Modules this login may open: in the school's plan AND "View" allowed by the role settings. */
   readonly viewable = computed(() => {
@@ -105,6 +108,7 @@ export class AuthService {
   async loadModules(): Promise<void> {
     const u = this.user();
     if (!u || u.role === 'SUPER_ADMIN') {
+      resetSchoolTheme();
       this.permissions.set(null);
       return this.modules.set(new Set());
     }
@@ -114,6 +118,8 @@ export class AuthService {
       this.modules.set(t.modules);
       this.permissions.set(t.permissions);
       this.planEnds.set(r.data.endDate || null);
+      this.schoolName.set(r.data.schoolName || '');
+      applySchoolTheme(r.data.theme, r.data.branding);
     } catch {
       this.modules.set(new Set());
       this.permissions.set(null);
@@ -131,6 +137,8 @@ export class AuthService {
   }
 
   private async clear(redirect: boolean) {
+    resetSchoolTheme();
+    this.schoolName.set('');
     await this.api.setToken(null);
     this.user.set(null);
     this.modules.set(new Set());

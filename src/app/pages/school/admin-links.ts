@@ -3,6 +3,7 @@ export function adminLinks(modules: Set<string>, perms: Record<string, string[]>
   const list: { title: string; url: string; icon: string }[] = [];
   // Hidden when the Super Admin switched off "View" for the School Admin (same as the website menu).
   const see = (m: string) => modules.has(m) && (!perms?.[m] || perms[m].includes('view'));
+  if (modules.has('STUDENTS') && (!perms?.['STUDENTS'] || perms['STUDENTS'].includes('edit'))) list.push({ title: 'Student promotion', url: '/promotion', icon: 'trending-up-outline' });
   if (see('REPORTS')) list.push({ title: 'Reports', url: '/reports', icon: 'stats-chart-outline' });
   if (see('MULTI_BRANCH')) list.push({ title: 'Branches', url: '/branches', icon: 'git-branch-outline' });
   if (see('EXAMS')) list.push({ title: 'Report card design', url: '/report-card-design', icon: 'color-palette-outline' });

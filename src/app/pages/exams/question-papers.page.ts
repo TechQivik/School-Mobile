@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButtons, IonContent, IonHeader, IonMenuButton, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
+import { IonButtons, IonContent, IonHeader, IonMenuButton, IonSpinner, IonTitle, IonToolbar, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FilesService } from '../../core/files.service';
@@ -14,12 +14,13 @@ const TYPES: [string, string][] = [['mcq', 'Multiple choice'], ['fill', 'Fill in
 @Component({
   selector: 'app-question-papers',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSpinner],
+  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSpinner, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar"><ion-buttons slot="start"><ion-menu-button /></ion-buttons><ion-title>AI question papers</ion-title></ion-toolbar>
     </ion-header>
     <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
         <div class="pick"><button class="chip" [class.on]="tab() === 'make'" (click)="tab.set('make')">Make a paper</button><button class="chip" [class.on]="tab() === 'saved'" (click)="openSaved()">Saved papers</button></div>
         @if (tab() === 'make') {
@@ -96,6 +97,8 @@ const TYPES: [string, string][] = [['mcq', 'Multiple choice'], ['fill', 'Fill in
   `,
 })
 export class QuestionPapersPage {
+  /** Pull down to refresh. */
+  async pullRefresh(ev: any) { try { await this.ionViewWillEnter(); } finally { ev?.target?.complete?.(); } }
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);

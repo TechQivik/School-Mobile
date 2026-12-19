@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonSpinner, IonTitle, IonToggle, IonToolbar, NavController } from '@ionic/angular';
+import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonSpinner, IonTitle, IonToggle, IonToolbar, NavController, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
@@ -13,12 +13,13 @@ interface Row { studentId: string; name: string; rollNo: string; value: string; 
 @Component({
   selector: 'app-marks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonToggle],
+  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonToggle, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar"><ion-buttons slot="start"><ion-back-button defaultHref="/m/exams" /></ion-buttons><ion-title>Marks entry</ion-title></ion-toolbar>
     </ion-header>
     <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
         <select class="sel" [ngModel]="examId()" (ngModelChange)="pickExam($event)" aria-label="Exam">
           <option value="">Choose an exam…</option>
@@ -84,6 +85,13 @@ interface Row { studentId: string; name: string; rollNo: string; value: string; 
   `,
 })
 export class MarksPage {
+  /** Pull down to refresh (unsaved marks are kept unless you confirm). */
+  async pullRefresh(ev: any) {
+    try {
+      if (this.dirty() && !(await this.ui.confirm('Unsaved marks', 'Reload and lose the marks you have not saved?', 'Reload'))) return;
+      await this.load();
+    } finally { ev?.target?.complete?.(); }
+  }
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);

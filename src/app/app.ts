@@ -195,6 +195,7 @@ export class App {
       ['Academics', ['academic-years', 'classes', 'groups', 'subjects', 'homework', 'daily-activities', 'leaves', 'exams', 'timetable']],
       ['Operations', ['fee-structures', 'fee-invoices', 'transport', 'payroll', 'inventory', 'notifications', 'meetings']],
       ['School life', ['ai-learning', 'chat', 'events', 'certificates', 'portfolio', 'extra-curricular', 'feedback']],
+      ['Campus', ['extra-sessions', 'visitors', 'gate-passes', 'maintenance']],
     ];
     const all = this.modules();
     const keyOf = (l: Link) => l.url.replace('/m/', '');

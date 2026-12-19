@@ -119,7 +119,14 @@ export class UsersPage {
   async load() {
     this.loading.set(true);
     try {
-      const r = await this.api.get('/school/users', { role: this.role() });
+      // the server pages this list (20 by default): ask for 100 at a time and follow the pages
+      const all: any[] = [];
+      for (let page = 1; page <= 20; page++) {
+        const rp = await this.api.get('/school/users', { role: this.role(), limit: 100, page });
+        all.push(...(rp.data.items || []));
+        if (!rp.data.pagination || page >= (rp.data.pagination.pages || 1)) break;
+      }
+      const r = { data: { items: all } };
       this.items.set((r.data.items || []).sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))));
     } catch (e) {
       this.ui.error(e);

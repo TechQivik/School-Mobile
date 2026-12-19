@@ -259,8 +259,9 @@ export class HomePage {
   }
 
   async refresh(ev: CustomEvent) {
-    await this.auth.loadModules();
-    await Promise.all([this.loadDashboard(), this.family.load(true)]);
-    (ev.target as HTMLIonRefresherElement).complete();
+    try {
+      await this.auth.loadModules();
+      await Promise.all([this.loadDashboard(), this.family.load(true)]);
+    } finally { (ev.target as HTMLIonRefresherElement).complete(); }
   }
 }

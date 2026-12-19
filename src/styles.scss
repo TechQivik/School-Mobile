@@ -290,6 +290,35 @@ ion-fab-button { transition: transform .2s var(--ease-spring); } ion-fab-button:
 .tq-burst::after { content: '✨'; position: absolute; top: -6px; right: 10px; font-size: 22px; animation: burst 1.2s var(--ease-spring) both; }
 @keyframes burst { 0% { transform: scale(0) rotate(-30deg); opacity: 0; } 60% { transform: scale(1.3) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
 
+
+/* ---- v25 motion: lively but calm. All of it turns off with "reduce motion". */
+/* page cards rise in one after another */
+.tq-page > .tq-card, .tq-page > section, .tq-page > a.tq-card, .tq-page > button.tq-card { animation: fxUp .45s var(--ease-out) both; }
+.tq-page > :nth-child(2) { animation-delay: .04s; } .tq-page > :nth-child(3) { animation-delay: .08s; } .tq-page > :nth-child(4) { animation-delay: .12s; }
+.tq-page > :nth-child(5) { animation-delay: .16s; } .tq-page > :nth-child(6) { animation-delay: .2s; } .tq-page > :nth-child(7) { animation-delay: .24s; }
+/* hero: soft light sweeping across */
+.tq-hero { isolation: isolate; }
+.tq-hero > * { position: relative; z-index: 1; }
+.tq-hero .sweep, .fx-head::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.16) 48%, transparent 66%); background-size: 250% 100%; animation: heroSweep 6s ease-in-out infinite; }
+@keyframes heroSweep { 0% { background-position: 130% 0; } 55%, 100% { background-position: -130% 0; } }
+.tq-hero::before { animation: heroFloat 9s ease-in-out infinite; } .tq-hero::after { animation: heroFloat 11s ease-in-out infinite reverse; }
+@keyframes heroFloat { 50% { transform: translate(-14px, 10px) scale(1.06); } }
+/* list rows slide in */
+ion-list ion-item, .tq-list > * { animation: rowIn .35s var(--ease-out) both; }
+ion-list ion-item:nth-child(-n+10) { animation-delay: calc(var(--i, 0) * 1ms); }
+@keyframes rowIn { from { opacity: 0; transform: translateX(-10px); } }
+/* main buttons: press-in and a glow ring */
+ion-button { transition: transform .15s var(--ease-out); } ion-button:active { transform: scale(.96); }
+ion-fab-button { animation: fabIn .5s var(--ease-spring) .2s both; }
+ion-fab-button::part(native) { box-shadow: 0 10px 26px rgba(var(--ion-color-primary-rgb), .4); }
+@keyframes fabIn { from { transform: scale(0) rotate(-90deg); } }
+/* status chips pop */
+.tq-chip { animation: fxPop .35s var(--ease-spring) both; }
+/* avatars get a gentle ring on press */
+button:active .tq-avatar, a:active .tq-avatar { box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), .25); }
+/* empty states breathe */
+.tq-empty .ico { animation: breathe 3.2s ease-in-out infinite; } @keyframes breathe { 50% { transform: scale(1.08); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
   .tq-draw { stroke-dashoffset: 0; }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent, IonIcon } from '@ionic/angular';
+import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { AiService, Leaderboard, RewardsService } from '../../core/ai.service';
 import { FamilyService } from '../../core/family.service';
 import { AuthService } from '../../core/auth.service';
@@ -23,9 +23,10 @@ const TIPS = [
 @Component({
   selector: 'app-learn',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, IonContent, IonIcon],
+  imports: [RouterLink, IonContent, IonIcon, IonRefresher, IonRefresherContent],
   template: `
     <ion-content [fullscreen]="true">
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <header class="fx-head learnhead">
         <span class="blob b1"></span><span class="blob b2"></span>
         <div class="kicker">Play &amp; Learn</div>
@@ -146,6 +147,8 @@ const TIPS = [
   `,
 })
 export class LearnPage {
+  /** Pull down to refresh points and the leaderboard. */
+  async pullRefresh(ev: any) { try { this.ionViewWillEnter(); await new Promise((r) => setTimeout(r, 600)); } finally { ev?.target?.complete?.(); } }
   protected ai = inject(AiService);
   protected rewards = inject(RewardsService);
   private auth = inject(AuthService);

@@ -7,6 +7,7 @@ import { AiService } from '../../core/ai.service';
 import { FamilyService } from '../../core/family.service';
 import { greeting, initials, tint, todayLabel } from '../../core/format';
 import { formatValue } from '../../core/modules';
+import { getBrief, setBrief } from '../../core/brief-store';
 import { FamilyDashComponent } from '../school/family-dash.component';
 
 interface Glance { label: string; value: string; sub: string; icon: string; bg: string; fg: string; url: string; }
@@ -15,7 +16,7 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
 @Component({
   selector: 'app-family-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FamilyDashComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner],
+  imports: [RouterLink, FamilyDashComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
   template: `
     <ion-content [fullscreen]="true">
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
@@ -66,14 +67,18 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
             <div class="bhead">
               <div class="bicon"><ion-icon name="sparkles" /></div>
               <div class="btitle"><b>Today’s brief</b><span>by Qivi AI</span></div>
-              <button class="ghost" (click)="loadBrief(true)" [disabled]="briefBusy()" aria-label="Refresh brief"><ion-icon name="refresh-outline" /></button>
+              @if (brief()) { <button class="ghost" (click)="loadBrief(true)" [disabled]="briefBusy()" aria-label="Make a new brief"><ion-icon name="refresh-outline" /></button> }
             </div>
-            @if (briefBusy() && !brief()) {
-              <div class="bload"><ion-spinner name="dots" /> Preparing {{ first(child()!.name) }}’s day…</div>
+            @if (briefBusy()) {
+              <div class="bload"><span class="ai-orb"></span> <span class="ai-shine light">Preparing {{ first(child()!.name) }}’s day…</span></div>
             } @else if (briefErr()) {
               <div class="berr">{{ briefErr() }}</div>
+              <button class="bget" (click)="loadBrief(false)">Try again</button>
+            } @else if (brief()) {
+              <div class="btext ai-reveal">{{ brief() }}</div>
             } @else {
-              <div class="btext">{{ brief() }}</div>
+              <button class="bget" (click)="loadBrief(false)"><ion-icon name="sparkles" /> Get {{ first(child()!.name) }}’s brief for today</button>
+              <div class="bhint">Classes, homework, attendance and events in a few lines.</div>
             }
             <div class="bfoot">
               <a routerLink="/ai" class="bcta">Ask Qivi a question <ion-icon name="arrow-forward-outline" /></a>
@@ -158,6 +163,8 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
     </ion-content>
   `,
   styles: `
+    .bget { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; border: 0; border-radius: 14px; padding: 11px 16px; font: inherit; font-weight: 700; font-size: 15px; color: #4338ca; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+    .bhint { margin-top: 8px; font-size: 13px; opacity: .85; } .ai-shine.light { background: linear-gradient(90deg,#e0e7ff 0%,#e0e7ff 35%,#fff 50%,#e0e7ff 65%,#e0e7ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; }
     .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
     .date { font-size: 13px; opacity: 0.8; }
     h1 { margin: 4px 0 0; font-size: 25px; font-weight: 800; letter-spacing: -0.6px; }
@@ -314,18 +321,27 @@ export class FamilyHomePage {
     if (m.has('FEES')) jobs.push(get('/school/fee-invoices', 'fees'));
     if (m.has('EVENTS')) jobs.push(get('/school/events', 'events'));
     if (m.has('NOTIFICATIONS')) jobs.push(get('/school/notifications', 'notices', { limit: 3 }));
-    this.loadBrief(false);
+    this.showSavedBrief();
     await Promise.all(jobs);
   }
 
+  /** Today's brief, if it was already made on this phone (no AI call). */
+  private showSavedBrief() {
+    const c = this.child();
+    this.briefErr.set('');
+    this.brief.set(c ? getBrief<string>(`${this.auth.user()?.id}:${c._id}`, this.ai.lang()) || '' : '');
+  }
+
+  /** Made only when the parent taps for it. */
   async loadBrief(refresh: boolean) {
     const c = this.child();
     if (!this.ai.enabled() || !c) return;
     this.briefBusy.set(true);
     this.briefErr.set('');
-    if (refresh) this.brief.set('');
     try {
-      this.brief.set(await this.ai.dailySummary(c._id, refresh));
+      const text = await this.ai.dailySummary(c._id, refresh);
+      this.brief.set(text);
+      setBrief(`${this.auth.user()?.id}:${c._id}`, this.ai.lang(), text);
     } catch (e: any) {
       this.briefErr.set(e?.message || 'Qivi could not prepare the brief right now.');
     } finally {
@@ -335,20 +351,19 @@ export class FamilyHomePage {
 
   pick(id: string) {
     this.family.select(id);
-    this.brief.set('');
-    this.loadBrief(false);
+    this.showSavedBrief();
   }
 
   async toggleLang() {
     await this.ai.setLang(this.ai.lang() === 'ta' ? 'en' : 'ta');
-    this.brief.set('');
-    this.loadBrief(false);
+    this.showSavedBrief();
   }
 
+  /** Pull down to refresh: fresh data from the server (the AI brief is not remade – use its own button). */
   async refresh(ev: CustomEvent) {
-    await this.auth.loadModules();
-    await this.family.load(true);
-    await Promise.all([this.load(), this.loadBrief(true)]);
-    (ev.target as HTMLIonRefresherElement).complete();
+    try {
+      await Promise.all([this.auth.loadModules(), this.family.load(true)]);
+      await this.load();
+    } finally { (ev.target as HTMLIonRefresherElement).complete(); }
   }
 }

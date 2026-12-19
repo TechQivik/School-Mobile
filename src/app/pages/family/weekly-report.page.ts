@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { IonContent, IonHeader, IonIcon } from '@ionic/angular';
+import { IonContent, IonHeader, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { Share } from '@capacitor/share';
 import { AiService, Lang } from '../../core/ai.service';
 import { FamilyService } from '../../core/family.service';
@@ -10,12 +10,13 @@ import { GameBarComponent } from './games/game-bar.component';
 @Component({
   selector: 'app-weekly-report',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonContent, IonIcon, GameBarComponent],
+  imports: [IonHeader, IonContent, IonIcon, GameBarComponent, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="ion-no-border">
       <app-game-bar title="Weekly report" [sub]="child() ? first(child()!.name) + '’s week' : 'by Qivi AI'" grad="linear-gradient(135deg,#0ea5e9,#7c3aed)" backTo="/home" />
     </ion-header>
     <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="gm-body">
         @if (family.children().length > 1) {
           <div class="kids fx-scroll">
@@ -54,6 +55,8 @@ import { GameBarComponent } from './games/game-bar.component';
   `,
 })
 export class WeeklyReportPage {
+  /** Pull down to refresh (uses the saved report; the refresh button makes a new one). */
+  async pullRefresh(ev: any) { try { await this.load(false); } finally { ev?.target?.complete?.(); } }
   private ai = inject(AiService);
   private ui = inject(UiService);
   protected family = inject(FamilyService);

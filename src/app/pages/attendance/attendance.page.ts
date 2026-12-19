@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
+import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
@@ -25,7 +25,7 @@ const localToday = () => ymd(new Date());
 @Component({
   selector: 'app-attendance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonIcon],
+  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonIcon, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -34,6 +34,7 @@ const localToday = () => ymd(new Date());
       </ion-toolbar>
     </ion-header>
     <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="pullRefresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
         @if (kinds().length > 1) {
           <div class="pick">
@@ -175,6 +176,14 @@ const localToday = () => ymd(new Date());
   `,
 })
 export class AttendancePage {
+  /** Pull down to refresh the day's sheet (or the summary). */
+  async pullRefresh(ev: any) {
+    try {
+      await this.loadLists();
+      if (this.tab() === 'summary') await this.loadSummary(this.kind(), this.from(), this.to(), this.who());
+      else await this.loadSheet(this.kind(), this.date(), this.who());
+    } finally { ev?.target?.complete?.(); }
+  }
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);

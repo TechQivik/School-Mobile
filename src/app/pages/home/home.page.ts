@@ -32,7 +32,10 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
     <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
-        <section class="tq-hero">
+        <section class="tq-hero"><span class="sweep"></span>
+          @if (auth.schoolName()) {
+            <div class="school">@if (auth.logoUrl()) { <img [src]="auth.logoUrl()" alt="" (error)="$any($event.target).style.display='none'" /> }<span>{{ auth.schoolName() }}</span></div>
+          }
           <div class="date">{{ today }}</div>
           <h2>{{ hello() }}, {{ firstName() }}</h2>
           <span class="role">{{ role() }}</span>
@@ -129,6 +132,11 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
     </ion-content>
   `,
   styles: `
+    .school { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 10px 4px 4px; border-radius: 99px; background: rgba(255,255,255,.16); font-size: 12.5px; font-weight: 700; color: #fff; max-width: 100%; animation: schoolIn .5s cubic-bezier(.2,.8,.2,1) both; }
+    .school img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
+    .school span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @keyframes schoolIn { from { opacity: 0; transform: translateY(-6px); } }
+
     .aitools { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; padding: 14px 16px; border-radius: 20px; text-decoration: none; color: #fff;
       background: linear-gradient(120deg, #7c3aed, #ec4899); box-shadow: 0 12px 24px rgba(124, 58, 237, 0.25); }
     .aitools .ae { font-size: 28px; } .aitools .at { flex: 1; display: flex; flex-direction: column; } .aitools .at b { font-size: 16px; }
@@ -168,7 +176,7 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
   `,
 })
 export class HomePage {
-  private auth = inject(AuthService);
+  protected auth = inject(AuthService);
   private api = inject(ApiService);
   protected family = inject(FamilyService);
   protected ini = initials;

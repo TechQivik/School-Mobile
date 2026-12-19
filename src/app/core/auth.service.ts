@@ -32,6 +32,8 @@ export class AuthService {
   /** Subscription end date of the school (from /school/tenant). */
   /** School name from the server (shown on the home screen). */
   readonly schoolName = signal('');
+  /** School logo from the website settings (empty when none). */
+  readonly logoUrl = signal('');
   readonly planEnds = signal<string | null>(null);
   /** Modules this login may open: in the school's plan AND "View" allowed by the role settings. */
   readonly viewable = computed(() => {
@@ -138,6 +140,7 @@ export class AuthService {
     this.permissions.set(t.permissions);
     this.planEnds.set(d.endDate || null);
     this.schoolName.set(d.schoolName || '');
+    this.logoUrl.set(/^(https:\/\/|data:image\/)/.test(d.logoUrl || '') ? d.logoUrl : '');
     applySchoolTheme(d.theme, d.branding);
   }
 
@@ -170,6 +173,7 @@ export class AuthService {
   private async clear(redirect: boolean) {
     resetSchoolTheme();
     this.schoolName.set('');
+    this.logoUrl.set('');
     await this.api.setToken(null);
     this.user.set(null);
     this.modules.set(new Set());

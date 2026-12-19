@@ -455,6 +455,8 @@ const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 /** One value, ready to show: names instead of ids, 12-hour times, weekday names, Student / Staff … */
 export function showField(key: string, v: any, names: Record<string, string> = {}): string {
   if (v === null || v === undefined || v === '') return '—';
+  // The server may send a linked record (class, year, student …) as an object instead of its id.
+  if (v && typeof v === 'object' && !Array.isArray(v) && v._id) return names[String(v._id)] || (key === 'classId' ? classLabel(v) : v.name || v.title || '—');
   if (REF_KEYS[key]) return names[String(v?._id ?? v)] || v?.name || (/^[a-f\d]{24}$/i.test(String(v)) ? '…' : formatValue(v)); // never show a raw record id
   if (key === 'startTime' || key === 'endTime') return fmtTime(v);
   if (key === 'day' && Number(v) >= 1 && Number(v) <= 7) return DAYS[Number(v)];

@@ -1,8 +1,9 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injector, Injectable, inject, signal } from '@angular/core';
 import { NavController } from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { ChatBadgeService } from './chat-badge.service';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { UiService } from './ui.service';
@@ -21,6 +22,7 @@ const KEY = 'tq_push_token';
  */
 @Injectable({ providedIn: 'root' })
 export class PushService {
+  private injector = inject(Injector);
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);
@@ -108,13 +110,14 @@ export class PushService {
     await PushNotifications.addListener('registrationError', (e) => { console.warn('[push] registration error', e); this.state.set('unavailable'); });
     // App open: Android does not show the banner, so show it inside the app
     await PushNotifications.addListener('pushNotificationReceived', (n) => {
+      if (n.data?.source === 'CHAT') this.injector.get(ChatBadgeService).refresh(); // new chat message: update the badge
       this.ui.toast([n.title, n.body].filter(Boolean).join(' – ') || 'New notification', 'medium');
     });
     // Tapped in the notification bar: open the right screen
     await PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
       const data = a.notification?.data || {};
       // screen by type (the server also sends a url); period reminders open the teacher's week
-      const bySource: Record<string, string> = { TIMETABLE_REMINDER: '/m/timetable', RESULTS: '/exams/results', MARKS: '/exams/results', LEAVE_DECISION: '/m/leaves', FEEDBACK: '/m/feedback', FEE_DUE: '/m/fee-invoices', FEE_PAYMENT: '/m/fee-invoices', HOMEWORK: '/m/homework', MEETING: '/m/meetings', CHAT: '', EXTRA_SESSION_REMINDER: '/m/notifications', GATE_PASS_DECISION: '/m/notifications' };
+      const bySource: Record<string, string> = { TIMETABLE_REMINDER: '/m/timetable', RESULTS: '/exams/results', MARKS: '/exams/results', LEAVE_DECISION: '/m/leaves', FEEDBACK: '/m/feedback', FEE_DUE: '/m/fee-invoices', FEE_PAYMENT: '/m/fee-invoices', HOMEWORK: '/m/homework', MEETING: '/m/meetings', CHAT: '', LEAVE_REQUEST: '/m/leaves', EXTRA_SESSION_REMINDER: '/m/notifications', GATE_PASS_DECISION: '/m/notifications' };
       const url = String(bySource[data.source] || data.url || '/m/notifications');
       if (data.notificationId) this.api.patch(`/school/notifications/${data.notificationId}/read`, {}).catch(() => {});
       if (!url.startsWith('/')) return;

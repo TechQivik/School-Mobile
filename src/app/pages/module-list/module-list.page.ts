@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   IonMenuButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent,
   IonRefresher, IonRefresherContent, IonSearchbar, IonSkeletonText, IonTitle, IonToolbar,
@@ -65,7 +65,8 @@ import { chipClass, initials, tint } from '../../core/format';
           <div class="count">{{ total() }} {{ total() === 1 ? 'record' : 'records' }}</div>
           @for (it of items(); track it._id) {
             <a class="row tq-card" [routerLink]="['/m', mod!.key, it._id]">
-              <div class="tq-avatar" [style.background]="tintOf(it).bg" [style.color]="tintOf(it).fg">{{ ini(it) }}</div>
+              @if (it.photoUrl) { <img class="tq-avatar pic" [src]="it.photoUrl" alt="" loading="lazy" /> }
+              @else { <div class="tq-avatar" [style.background]="tintOf(it).bg" [style.color]="tintOf(it).fg">{{ ini(it) }}</div> }
               <div class="grow">
                 <div class="title" [class.unread]="unread(it)">{{ unread(it) ? '● ' : '' }}{{ title(it) }}</div>
                 @if (sub(it)) { <div class="subt">{{ sub(it) }}</div> }
@@ -87,12 +88,14 @@ import { chipClass, initials, tint } from '../../core/format';
         </ion-fab>
       } @else if (canAdd()) {
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-          <ion-fab-button [routerLink]="['/m', mod!.key, 'new']" aria-label="Add"><ion-icon name="add-outline" /></ion-fab-button>
+          @if (mod!.createChoices?.length) { <ion-fab-button (click)="addChoice()" aria-label="Add"><ion-icon name="add-outline" /></ion-fab-button> }
+          @else { <ion-fab-button [routerLink]="['/m', mod!.key, 'new']" aria-label="Add"><ion-icon name="add-outline" /></ion-fab-button> }
         </ion-fab>
       }
     </ion-content>
   `,
   styles: `
+    .pic { object-fit: cover; padding: 0; }
     .title.unread { font-weight: 800; color: var(--tq-blue); }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .fsel { flex: 1 1 140px; min-width: 0; height: 38px; border-radius: 999px; border: 1.5px solid var(--tq-border); background: #fff; padding: 0 12px; font: inherit; font-size: 13.5px; font-weight: 600; color: #334155; }
@@ -113,6 +116,7 @@ export class ModuleListPage {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private ui = inject(UiService);
+  private router = inject(Router);
   protected mod = findModule(inject(ActivatedRoute).snapshot.paramMap.get('key'));
   protected namesSvc = inject(NamesService);
   /** Record title with names instead of ids (class, subject …). */
@@ -244,6 +248,13 @@ export class ModuleListPage {
   }
 
   /** Server action behind the + button (e.g. run payroll for a month). */
+  /** + on Staff: "Teaching staff or Office staff?" – the answer is prefilled in the form. */
+  async addChoice() {
+    const list = this.mod!.createChoices!;
+    const pickIdx = await this.ui.choose(`Add to ${this.mod!.title}`, list.map((c, i) => ({ text: c.label, value: String(i) })));
+    if (pickIdx === null || pickIdx === undefined || pickIdx === '') return;
+    this.router.navigate(['/m', this.mod!.key, 'new'], { queryParams: list[Number(pickIdx)].values });
+  }
   async run() {
     const a = this.mod?.runAction;
     if (!a) return;

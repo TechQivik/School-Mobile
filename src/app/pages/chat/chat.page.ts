@@ -49,7 +49,7 @@ interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?
     @if (!thread()?.readOnly) {
       <ion-footer class="ion-no-border foot">
         @if (fix(); as f) {
-          <div class="fix fx-pop">
+          <div class="fix ai-reveal ai-glow">
             <div class="fh">✨ Suggested correction</div>
             <div class="ft">{{ f.corrected }}</div>
             @if (f.changes.length) { <div class="fc">@for (c of f.changes; track $index) { <span><s>{{ c.from }}</s> → <b>{{ c.to }}</b>{{ c.why ? ' · ' + c.why : '' }}</span> }</div> }

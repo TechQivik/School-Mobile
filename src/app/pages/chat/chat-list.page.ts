@@ -28,6 +28,14 @@ import { ago } from './chat-shared';
           </div>
         } @else {
           <p class="note">Parents’ messages to the <b>School office</b> come here – open one to reply. You can also read every parent–teacher chat (only they can write in those).</p>
+          @if (settings(); as cs) {
+            <details class="tq-card sets">
+              <summary><ion-icon name="settings-outline" /> Chat settings <small>{{ !cs.enabled ? 'Chat is off' : (cs.parentTeacherEnabled ? 'Parent–teacher on' : 'Parent–teacher off') + ' · ' + (cs.parentSchoolEnabled ? 'Office on' : 'Office off') }}</small></summary>
+              <label class="sw"><span><b>Chat</b><small>Turn all messaging on or off</small></span><input type="checkbox" [checked]="cs.enabled" (change)="saveSetting('enabled', $any($event.target).checked)" /></label>
+              <label class="sw" [class.dim]="!cs.enabled"><span><b>Parent ↔ teacher</b><small>Parents and teachers message each other</small></span><input type="checkbox" [disabled]="!cs.enabled" [checked]="cs.parentTeacherEnabled" (change)="saveSetting('parentTeacherEnabled', $any($event.target).checked)" /></label>
+              <label class="sw" [class.dim]="!cs.enabled"><span><b>Parent ↔ School office</b><small>Parents message the school admin</small></span><input type="checkbox" [disabled]="!cs.enabled" [checked]="cs.parentSchoolEnabled" (change)="saveSetting('parentSchoolEnabled', $any($event.target).checked)" /></label>
+            </details>
+          }
         }
         @if (err()) { <div class="tq-card tq-pad err">{{ err() }}</div> }
 
@@ -70,6 +78,13 @@ import { ago } from './chat-shared';
     </ion-content>
   `,
   styles: `
+    .sets { padding: 4px 14px; margin-bottom: 12px; } .sets summary { display: flex; align-items: center; gap: 8px; padding: 10px 0; font-weight: 700; cursor: pointer; }
+    .sets summary small { margin-left: auto; color: var(--tq-muted); font-weight: 500; font-size: 12px; }
+    .sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #f1f5f9; }
+    .sw span { display: grid; gap: 2px; } .sw small { color: var(--tq-muted); font-size: 12.5px; } .sw.dim { opacity: .5; }
+    .sw input { width: 44px; height: 26px; appearance: none; border-radius: 99px; background: #cbd5e1; position: relative; transition: background .2s; flex: none; }
+    .sw input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; }
+    .sw input:checked { background: #16a34a; } .sw input:checked::after { transform: translateX(18px); }
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #eef2f7; padding: 4px; border-radius: 14px; margin-bottom: 12px; }
     .seg button { border: 0; background: none; border-radius: 11px; padding: 10px; font: inherit; font-weight: 650; color: #475569; }
     .seg button.on { background: #fff; color: var(--tq-blue); box-shadow: 0 2px 6px rgba(15,23,42,.08); }
@@ -113,7 +128,20 @@ export class ChatListPage {
     return [...by.entries()].map(([label, items]) => ({ label, items }));
   });
 
-  ionViewWillEnter() { this.load(); }
+  protected settings = signal<any>(null);
+  ionViewWillEnter() {
+    this.load();
+    if (this.auth.user()?.role === 'SCHOOL_ADMIN') this.api.get('/school/chat/settings').then((r) => this.settings.set(r.data.settings)).catch(() => {});
+  }
+  async saveSetting(key: string, value: boolean) {
+    const before = this.settings();
+    this.settings.set({ ...before, [key]: value });
+    try {
+      const r = await this.api.put('/school/chat/settings', { [key]: value });
+      this.settings.set(r.data.settings);
+      this.ui.toast('Chat settings saved', 'success');
+    } catch (e) { this.settings.set(before); this.ui.error(e); }
+  }
   async load() {
     try { this.threads.set((await this.api.get('/school/chat/threads')).data.items || []); this.err.set(''); }
     catch (e: any) { this.threads.set([]); this.err.set(e?.message || 'Could not load messages.'); }

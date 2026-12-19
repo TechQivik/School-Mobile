@@ -122,13 +122,14 @@ const localToday = () => ymd(new Date());
             }
             @if (!canMark()) { <p class="note">You can view attendance but you do not have permission to mark it.</p> }
             <p class="note">Tap Present or Absent for the day. If the day was split, tap Forenoon or Afternoon to change that session.</p>
-          } @else if (tab() === 'summary' && people().length) {
+          } @else if (tab() === 'summary' && (people().length || sumPeople().length)) {
             @if (summary() === null) { <div class="tq-empty"><ion-spinner /></div> }
             @else {
               <div class="bar"><span>Attendance % counts forenoon + afternoon of every day marked</span></div>
               <button class="btn alt pdf" (click)="downloadPdf()" [disabled]="pdfBusy()"><ion-icon name="download-outline" /> {{ pdfBusy() ? 'Making PDF…' : 'Download summary PDF' }}</button>
-              @for (p of people(); track p.personId) {
-                <div class="srow tq-card">
+              @if (takenBy().length) { <div class="taken"><ion-icon name="person-circle-outline" /> Taken by {{ takenBy().join(', ') }}</div> }
+              @for (p of sumList(); track p.personId; let i = $index) {
+                <div class="srow tq-card fx-up" [style.animation-delay]="(i < 12 ? i * 25 : 0) + 'ms'">
                   <div class="grow"><div class="name">{{ p.name }}</div>
                     <div class="sub">@if (sum(p).total) { Present {{ sum(p).PRESENT || 0 }} · Absent {{ sum(p).ABSENT || 0 }} · One session {{ sum(p).PARTIAL || 0 }} · FN {{ sum(p).FORENOON_PRESENT || 0 }} · AN {{ sum(p).AFTERNOON_PRESENT || 0 }} · {{ sum(p).total }} days } @else { No attendance in these dates }</div></div>
                   <b class="pct" [class.low]="sum(p).total && sum(p).percentage < 75">{{ sum(p).total ? sum(p).percentage + '%' : '—' }}</b>
@@ -225,6 +226,10 @@ export class AttendancePage {
   protected kinds = computed(() => (['STUDENT', 'STAFF'] as Kind[]).filter((k) => this.allowed(k, 'view')));
   protected canMark = computed(() => this.allowed(this.kind(), 'create'));
   protected people = computed<Person[]>(() => this.sheet()?.people || []);
+  protected sumPeople = signal<Person[]>([]);
+  protected takenBy = signal<string[]>([]);
+  /** Summary rows: the server's list for the dates (includes students who left), else today's sheet. */
+  protected sumList = computed<Person[]>(() => (this.sumPeople().length ? this.sumPeople() : this.people()));
   protected counts = computed(() => {
     const c = { PRESENT: 0, ABSENT: 0, PARTIAL: 0 };
     for (const p of this.people()) { const m = this.marks()[p.personId]; if (m) c[kindOf(m)]++; }
@@ -260,7 +265,8 @@ export class AttendancePage {
       if (this.allowed('STUDENT', 'view')) {
         const c = (await this.api.get('/school/classes', { limit: 100 })).data.items || [];
         this.classes.set(c);
-        if (!this.classId() && c[0]) this.classId.set(c[0]._id);
+        let saved = ''; try { saved = localStorage.getItem('tq-att-class') || ''; } catch { /* */ }
+        if (!this.classId() && c[0]) this.classId.set(c.some((x: any) => x._id === saved) ? saved : c[0]._id);
       }
       if (this.allowed('STAFF', 'view') && this.auth.user()?.role === 'SCHOOL_ADMIN') {
         const b = ((await this.api.get('/branches')).data.items || []).filter((x: any) => x.isActive !== false);
@@ -285,8 +291,10 @@ export class AttendancePage {
       this.sheet.set(d);
       this.marks.set(Object.fromEntries(d.people.filter((p: Person) => p.forenoon && p.afternoon).map((p: Person) => [p.personId, { mode: p.status === 'ABSENT' ? 'ABSENT' : 'PRESENT', fn: p.forenoon!, an: p.afternoon! } as Mark])));
     } catch (e) {
-      this.sheet.set(null); this.err.set(this.msg(e));
+      this.sheet.set(null);
+      this.err.set((e as any)?.status === 403 && kind === 'STUDENT' ? 'This class is not assigned to you. Pick one of your classes.' : this.msg(e));
     } finally { this.loading.set(false); }
+    if (kind === 'STUDENT' && this.sheet() && who?.['classId']) { try { localStorage.setItem('tq-att-class', who['classId']); } catch { /* */ } }
   }
 
   private async loadSummary(kind: Kind, from: string, to: string, who: Record<string, string> | null) {
@@ -296,8 +304,11 @@ export class AttendancePage {
       const q: any = { type: kind, from, to };
       if (kind === 'STUDENT') q.classId = who['classId'];
       else if (who['branchId']) q.branchId = who['branchId'];
-      this.summary.set((await this.api.get('/school/attendance/summary', q)).data.summary || {});
-    } catch (e) { this.summary.set({}); this.err.set(this.msg(e)); }
+      const d = (await this.api.get('/school/attendance/summary', q)).data;
+      this.sumPeople.set([...(d.people || [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))));
+      this.takenBy.set((d.takenBy || []).map((t: any) => t.name).filter(Boolean));
+      this.summary.set(d.summary || {});
+    } catch (e) { this.summary.set({}); this.sumPeople.set([]); this.takenBy.set([]); this.err.set(this.msg(e)); }
   }
   /** 2.5: class-wise attendance summary PDF (made on the phone, then share / save). */
   async downloadPdf() {

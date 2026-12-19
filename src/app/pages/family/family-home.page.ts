@@ -25,6 +25,9 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
         <span class="blob b1"></span><span class="blob b2"></span>
         <div class="top">
           <div>
+            @if (auth.schoolName()) {
+            <div class="school">@if (auth.logoUrl()) { <img [src]="auth.logoUrl()" alt="" (error)="$any($event.target).style.display='none'" /> }<span>{{ auth.schoolName() }}</span></div>
+          }
             <div class="date">{{ today }}</div>
             <h1>{{ hello }}, {{ firstName() }} <span class="wave">👋</span></h1>
           </div>
@@ -61,13 +64,26 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
           }
         </section>
 
-        <!-- AI daily brief -->
+        <!-- Qivi AI: three simple icons -->
         @if (ai.enabled() && child()) {
-          <section class="brief fx-up d1">
+          <nav class="airow fx-up d1" aria-label="Qivi AI">
+            <button type="button" class="aib" (click)="openBrief()">
+              <span class="aii brief-i"><ion-icon name="sunny" />@if (brief()) { <i class="dot"></i> }</span><b>Today’s brief</b>
+            </button>
+            <a class="aib" routerLink="/ai"><span class="aii ask-i"><ion-icon name="sparkles" /></span><b>Ask Qivi</b></a>
+            <a class="aib" routerLink="/m/ai-learning"><span class="aii q-i"><ion-icon name="help-circle" /></span><b>Questions</b></a>
+          </nav>
+        }
+        @if (briefOpen()) {
+          <div class="bscrim" (click)="briefOpen.set(false)"></div>
+          <section class="bsheet ai-surface" role="dialog" aria-label="Today’s brief">
+            <span class="ai-sparkles"><i></i><i></i><i></i><i></i><i></i></span>
+            <div class="grab"></div>
             <div class="bhead">
-              <div class="bicon"><ion-icon name="sparkles" /></div>
-              <div class="btitle"><b>Today’s brief</b><span>by Qivi AI</span></div>
+              <div class="bicon"><ion-icon name="sunny" /></div>
+              <div class="btitle"><b>Today’s brief</b><span>{{ first(child()!.name) }} · by Qivi AI</span></div>
               @if (brief()) { <button class="ghost" (click)="loadBrief(true)" [disabled]="briefBusy()" aria-label="Make a new brief"><ion-icon name="refresh-outline" /></button> }
+              <button class="ghost" (click)="briefOpen.set(false)" aria-label="Close"><ion-icon name="close" /></button>
             </div>
             @if (briefBusy()) {
               <div class="bload"><span class="ai-orb"></span> <span class="ai-shine light">Preparing {{ first(child()!.name) }}’s day…</span></div>
@@ -76,13 +92,8 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
               <button class="bget" (click)="loadBrief(false)">Try again</button>
             } @else if (brief()) {
               <div class="btext ai-reveal">{{ brief() }}</div>
-            } @else {
-              <button class="bget" (click)="loadBrief(false)"><ion-icon name="sparkles" /> Get {{ first(child()!.name) }}’s brief for today</button>
-              <div class="bhint">Classes, homework, attendance and events in a few lines.</div>
             }
-            <div class="bfoot">
-              <a routerLink="/ai" class="bcta">Ask Qivi a question <ion-icon name="arrow-forward-outline" /></a>
-            </div>
+            <div class="bfoot"><a routerLink="/ai" class="bcta" (click)="briefOpen.set(false)">Ask Qivi a question <ion-icon name="arrow-forward-outline" /></a></div>
           </section>
         }
 
@@ -163,6 +174,28 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
     </ion-content>
   `,
   styles: `
+    .school { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 10px 4px 4px; border-radius: 99px; background: rgba(255,255,255,.16); font-size: 12.5px; font-weight: 700; color: #fff; max-width: 100%; animation: schoolIn .5s cubic-bezier(.2,.8,.2,1) both; }
+    .school img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
+    .school span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @keyframes schoolIn { from { opacity: 0; transform: translateY(-6px); } }
+
+    .airow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 14px; }
+    .aib { display: grid; justify-items: center; gap: 7px; padding: 14px 4px 12px; border: 0; border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 22px rgba(15,23,42,.07);
+      font: inherit; text-decoration: none; color: #0f172a; transition: transform .18s cubic-bezier(.34,1.56,.64,1); }
+    .aib:active { transform: scale(.94); } .aib b { font-size: 13px; font-weight: 700; }
+    .aii { position: relative; width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; color: #fff; font-size: 25px; background-size: 200% 200%; animation: aiShift 6s ease-in-out infinite; }
+    .aii ion-icon { animation: bob 3s ease-in-out infinite; }
+    .brief-i { background-image: linear-gradient(135deg, #f59e0b, #f97316, #ec4899); box-shadow: 0 8px 18px rgba(249,115,22,.35); }
+    .ask-i { background-image: linear-gradient(135deg, #7c3aed, #4f46e5, #06b6d4); box-shadow: 0 8px 18px rgba(79,70,229,.35); }
+    .q-i { background-image: linear-gradient(135deg, #10b981, #14b8a6, #3b82f6); box-shadow: 0 8px 18px rgba(16,185,129,.35); }
+    .ask-i ion-icon { animation-delay: .4s; } .q-i ion-icon { animation-delay: .8s; }
+    .dot { position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-6deg); } }
+    .bscrim { position: fixed; inset: 0; z-index: 40; background: rgba(15,23,42,.45); backdrop-filter: blur(3px); animation: bfade .2s ease; }
+    .bsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 80vh; overflow-y: auto; padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; color: #fff;
+      background-image: linear-gradient(140deg, #4338ca, #6d28d9, #2563eb); box-shadow: 0 -20px 50px rgba(15,23,42,.35); animation: bup .35s cubic-bezier(.2,.8,.2,1); }
+    .grab { width: 42px; height: 5px; border-radius: 99px; background: rgba(255,255,255,.4); margin: 0 auto 12px; }
+    @keyframes bup { from { transform: translateY(100%); } } @keyframes bfade { from { opacity: 0; } }
     .bget { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; border: 0; border-radius: 14px; padding: 11px 16px; font: inherit; font-weight: 700; font-size: 15px; color: #4338ca; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
     .bhint { margin-top: 8px; font-size: 13px; opacity: .85; } .ai-shine.light { background: linear-gradient(90deg,#e0e7ff 0%,#e0e7ff 35%,#fff 50%,#e0e7ff 65%,#e0e7ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; }
     .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -331,6 +364,10 @@ export class FamilyHomePage {
     this.briefErr.set('');
     this.brief.set(c ? getBrief<string>(`${this.auth.user()?.id}:${c._id}`, this.ai.lang()) || '' : '');
   }
+
+  protected briefOpen = signal(false);
+  /** Today's brief icon: opens the sheet; makes the brief only if it was not made today. */
+  openBrief() { this.briefOpen.set(true); if (!this.brief() && !this.briefBusy()) this.loadBrief(false); }
 
   /** Made only when the parent taps for it. */
   async loadBrief(refresh: boolean) {

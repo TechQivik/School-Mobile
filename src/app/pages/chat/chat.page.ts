@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
+import { LinkTextComponent } from '../shared/link-text.component';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 import { CHAT_LANGS, chatLangs, dayLabel, langName, saveChatLangs } from './chat-shared';
@@ -14,7 +15,7 @@ interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?
 @Component({
   selector: 'app-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonIcon, IonSpinner],
+  imports: [LinkTextComponent, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonIcon, IonSpinner],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -33,7 +34,7 @@ interface Msg { _id: string; text: string; mine: boolean; createdAt: string; tr?
           @if (i === 0 || day(m.createdAt) !== day(msgs()[i - 1].createdAt)) { <div class="day"><span>{{ day(m.createdAt) }}</span></div> }
           <div class="row" [class.me]="m.mine">
             <div class="bub" [class.mine]="m.mine">
-              <div class="txt">{{ m.showTr && m.tr ? m.tr : m.text }}</div>
+              <app-link-text class="txt" [text]="m.showTr && m.tr ? m.tr : m.text" />
               <div class="meta">
                 @if (!m.mine || m.tr) {
                   <button class="trb" (click)="translate(m)" [disabled]="m.trBusy">{{ m.trBusy ? '…' : m.showTr ? 'Show original' : '🌐 ' + langName(langs().read) }}</button>

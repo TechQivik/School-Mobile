@@ -1,3 +1,4 @@
+import { customMenu } from './core/custom-screens';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import {
@@ -162,6 +163,7 @@ export class App {
       return [
         { title: 'Dashboard', url: '/admin', icon: 'speedometer-outline' },
         { title: 'Schools', url: '/admin/schools', icon: 'business-outline' },
+        { title: 'Module master', url: '/admin/modules', icon: 'cube-outline' },
         { title: 'Subscription plans', url: '/admin/plans', icon: 'pricetags-outline' },
         { title: 'Subscriptions', url: '/admin/subscriptions', icon: 'card-outline' },
         { title: 'Admin users', url: '/admin/users', icon: 'people-outline' },
@@ -203,6 +205,9 @@ export class App {
     const used = new Set(groups.flatMap((g) => g[1]));
     const rest = all.filter((l) => !used.has(keyOf(l)));
     if (rest.length) out.push({ label: 'More', items: rest });
+    // Extra screens / modules made by the Super Admin in Module master (same as the website menu).
+    const extra = customMenu(this.auth.modules(), this.auth.permissions(), this.auth.moduleLabels(), this.auth.moduleScreens(), this.auth.user()?.role);
+    out.push(...extra);
     return out;
   });
 }

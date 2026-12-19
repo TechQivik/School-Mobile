@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -25,7 +25,7 @@ const localToday = () => ymd(new Date());
 @Component({
   selector: 'app-attendance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonIcon, IonRefresher, IonRefresherContent],
+  imports: [RouterLink, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonSpinner, IonIcon, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -48,6 +48,7 @@ const localToday = () => ymd(new Date());
           <div class="pick">
             <button class="chip" [class.on]="tab() === 'mark'" (click)="tab.set('mark')">{{ canMark() ? 'Mark' : 'View' }}</button>
             <button class="chip" [class.on]="tab() === 'summary'" (click)="tab.set('summary')">Summary</button>
+            @if (canMark()) { <a class="chip up" [routerLink]="kind() === 'STUDENT' ? '/m/student-attendance/import' : '/m/staff-attendance/import'"><ion-icon name="cloud-upload-outline" /> Bulk upload</a> }
           </div>
 
           <section class="tq-card tq-pad controls">

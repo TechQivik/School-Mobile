@@ -34,6 +34,9 @@ export class AuthService {
   readonly schoolName = signal('');
   /** School logo from the website settings (empty when none). */
   readonly logoUrl = signal('');
+  /** Names of modules and the extra screens the Super Admin made in Module master (website: Sidebar). */
+  readonly moduleLabels = signal<Record<string, string>>({});
+  readonly moduleScreens = signal<Record<string, { key: string; name: string; isActive: boolean; fields?: any[] }[]>>({});
   readonly planEnds = signal<string | null>(null);
   /** Modules this login may open: in the school's plan AND "View" allowed by the role settings. */
   readonly viewable = computed(() => {
@@ -140,6 +143,8 @@ export class AuthService {
     this.permissions.set(t.permissions);
     this.planEnds.set(d.endDate || null);
     this.schoolName.set(d.schoolName || '');
+    this.moduleLabels.set(d.moduleLabels || {});
+    this.moduleScreens.set(d.moduleScreens || {});
     this.logoUrl.set(/^(https:\/\/|data:image\/)/.test(d.logoUrl || '') ? d.logoUrl : '');
     applySchoolTheme(d.theme, d.branding);
   }
@@ -174,6 +179,8 @@ export class AuthService {
     resetSchoolTheme();
     this.schoolName.set('');
     this.logoUrl.set('');
+    this.moduleScreens.set({});
+    this.moduleLabels.set({});
     await this.api.setToken(null);
     this.user.set(null);
     this.modules.set(new Set());

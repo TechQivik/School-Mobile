@@ -1,3 +1,4 @@
+import { BULK_KEYS } from '../../core/bulk-import';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
@@ -159,6 +160,8 @@ export class ModuleListPage {
   protected listActs = computed(() => {
     const m = this.mod, role = this.auth.user()?.role, perms = this.auth.permissions();
     const out: { key: string; label: string; icon: string }[] = [];
+    // Bulk CSV upload (same modules and CSV as the website) – people who can add records.
+    if (m && BULK_KEYS.has(m.key) && can(role, perms, m, 'create')) out.push({ key: 'bulk-csv', label: 'Bulk upload', icon: 'cloud-upload-outline' });
     if (!m?.listActions) return out;
     if (m.listActions.includes('cert-bulk') && role === 'SCHOOL_ADMIN' && can(role, perms, m, 'create')) out.push({ key: 'cert-bulk', label: 'Bulk generate', icon: 'copy-outline' });
     if (m.listActions.includes('cert-bulk-pdf') && can(role, perms, m, 'view')) out.push({ key: 'cert-bulk-pdf', label: 'Bulk PDF', icon: 'download-outline' });
@@ -166,6 +169,7 @@ export class ModuleListPage {
     return out;
   });
   async listAction(key: string) {
+    if (key === 'bulk-csv') { this.router.navigateByUrl(`/m/${this.mod!.key}/import`); return; }
     if (key === 'low-stock') {
       try {
         const r = await this.api.get('/school/inventory/low-stock');

@@ -8,12 +8,13 @@ import { FamilyService } from '../../core/family.service';
 import { FilesService } from '../../core/files.service';
 import { UiService } from '../../core/ui.service';
 import { ExamOpt, examStyles, loadExams } from './exam-common';
+import { SignatureBody, SignatureCardComponent } from './signature-card.component';
 
 /** Staff: class results, publish, report cards, remarks (with AI). Parents / students: own results + report card. */
 @Component({
   selector: 'app-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonSpinner, IonRefresher, IonRefresherContent],
+  imports: [FormsModule, SignatureCardComponent, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonSpinner, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar"><ion-buttons slot="start"><ion-back-button [defaultHref]="family.isFamily() ? '/home' : '/m/exams'" /></ion-buttons><ion-title>{{ family.isFamily() ? 'Exam results' : 'Results & report cards' }}</ion-title></ion-toolbar>
@@ -44,14 +45,16 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
                   @if (me.rank) { <div class="meta">Rank {{ me.rank }} of {{ me.outOf }} · class average {{ d().stats?.classAverage }}%</div> }
                 </div>
                 <button class="btn" [disabled]="busy()" (click)="card(me.studentId, me.name)">{{ busy() ? 'Preparing…' : 'Download report card' }}</button>
-                @if (e.acknowledgement || me.parentAcknowledgement; as ack) {
+                @let ack = e.acknowledgement || me.parentAcknowledgement;
+                @if (ack && (ack.signatureType || !isParent()) && resign() !== e.examId) {
                   <div class="signed">
-                    <div class="st">✓ Acknowledged by {{ ack.parentName }} on {{ ackDate(ack.acknowledgedAt) }}</div>
+                    <div class="st">✓ Signed by {{ ack.parentName }} on {{ ackDate(ack.signedAt || ack.acknowledgedAt) }}</div>
                     @if (ack.signatureImage) { <img [src]="ack.signatureImage" alt="Parent signature" /> }
                     @else if (ack.signatureName) { <div class="script">{{ ack.signatureName }}</div> }
+                    @if (isParent()) { <button class="lnk" (click)="resign.set(e.examId)">Sign again</button> }
                   </div>
                 } @else if (isParent()) {
-                  <button class="btn alt" [disabled]="busy()" (click)="startSign(e, me.studentId)">✍️ Sign & acknowledge report card</button>
+                  <app-signature-card [childName]="me.name.split(' ')[0]" [defaultName]="auth.user()?.name || ''" [busy]="busy()" (signed)="submitSign(e, me.studentId, $event)" />
                 }
               }
             }
@@ -92,7 +95,7 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
               @for (s of r.results; track s.studentId) {
                 <button class="tq-card st" (click)="open.set(open() === s.studentId ? '' : s.studentId)">
                   <span class="rk">{{ s.rank || '—' }}</span>
-                  <span class="nm"><b>{{ s.name }}</b><small>Roll {{ s.rollNo || '—' }} · {{ s.total }}/{{ s.max }}</small></span>
+                  <span class="nm"><b>{{ s.name }}</b><small>Roll {{ s.rollNo || '—' }} · {{ s.total }}/{{ s.max }}@if (r.exam.published) { <span class="sg" [class.ok]="s.parentSigned">{{ s.parentSigned ? ' · ✍️ Signed' : ' · Not signed' }}</span> }</small></span>
                   <span class="score"><b>{{ s.percentage }}%</b><span class="pill" [class.pass]="s.result === 'PASS'" [class.fail]="s.result === 'FAIL'" [class.pend]="s.result !== 'PASS' && s.result !== 'FAIL'">{{ s.result === 'INCOMPLETE' ? 'Missing' : s.result === 'PENDING' ? 'No marks' : s.grade + ' · ' + (s.result === 'PASS' ? 'Pass' : 'Fail') }}</span></span>
                 </button>
                 @if (open() === s.studentId) {
@@ -122,35 +125,11 @@ import { ExamOpt, examStyles, loadExams } from './exam-common';
           @else { <div class="tq-empty">Choose an exam to see results.</div> }
         }
       </div>
-      @if (signFor(); as sf) {
-        <div class="backdrop" (click)="signFor.set(null)"></div>
-        <div class="sheet" role="dialog" aria-label="Sign report card">
-          <h3>Sign the report card</h3>
-          <p class="muted">Your signature tells the school you have seen {{ sf.name }}’s {{ sf.exam }} report card.</p>
-          <div class="pick">
-            <button class="chip" [class.on]="sigMode() === 'type'" (click)="sigMode.set('type')">Type my name</button>
-            <button class="chip" [class.on]="sigMode() === 'upload'" (click)="sigMode.set('upload')">Upload signature</button>
-          </div>
-          @if (sigMode() === 'type') {
-            <input class="sel" maxlength="60" placeholder="Your full name" [value]="sigName()" (input)="sigName.set($any($event.target).value)" />
-            <div class="pad"><span class="script">{{ sigName() || 'Your signature' }}</span><small>Signature preview</small></div>
-          } @else {
-            <label class="pad up">
-              <input type="file" accept="image/png,image/jpeg" hidden (change)="pickSig($event)" />
-              @if (sigImage()) { <img [src]="sigImage()" alt="Your signature" /> <small>Tap to choose another image</small> }
-              @else { <span>📷 Choose a photo of your signature</span><small>Sign on white paper, then take a clear photo (JPG or PNG)</small> }
-            </label>
-          }
-          <label class="agree"><input type="checkbox" [checked]="agree()" (change)="agree.set($any($event.target).checked)" /> I have seen this report card</label>
-          <div class="row2">
-            <button class="btn alt" (click)="signFor.set(null)">Cancel</button>
-            <button class="btn" [disabled]="busy() || !canSign()" (click)="submitSign()">{{ busy() ? 'Saving…' : 'Sign & submit' }}</button>
-          </div>
-        </div>
-      }
     </ion-content>
   `,
   styles: examStyles + `
+    .lnk { border: 0; background: none; color: var(--tq-blue); font: inherit; font-weight: 650; font-size: 13px; padding: 8px 0 0; }
+    .sg { color: #b45309; } .sg.ok { color: #15803d; }
     .signed { margin-top: 10px; padding: 12px; border-radius: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; }
     .signed .st { color: #15803d; font-weight: 650; font-size: 13.5px; }
     .signed img { max-height: 56px; max-width: 220px; margin-top: 8px; background: #fff; border-radius: 6px; }
@@ -210,50 +189,16 @@ export class ResultsPage {
   private classId = '';
   private cq() { const c = this.d()?.exam?.classId || this.classId; return c ? { classId: c } : {}; }
   protected ackDate = (d: any) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
-  // ---- Parent signature (type the name or upload a photo of the signature), saved with the acknowledgement
-  protected signFor = signal<{ e: any; studentId: string; name: string; exam: string } | null>(null);
-  protected sigMode = signal<'type' | 'upload'>('type');
-  protected sigName = signal('');
-  protected sigImage = signal('');
-  protected agree = signal(false);
-  protected canSign = computed(() => this.agree() && (this.sigMode() === 'type' ? this.sigName().trim().length >= 3 : !!this.sigImage()));
-  startSign(e: any, studentId: string) {
-    this.sigName.set(this.auth.user()?.name || '');
-    this.sigImage.set(''); this.agree.set(false); this.sigMode.set('type');
-    this.signFor.set({ e, studentId, name: String(this.d()?.results?.[0]?.name || 'your child').split(' ')[0], exam: e.name });
-  }
-  /** Signature photo -> small white-background JPEG (max 600 × 200) so it prints cleanly and uploads fast. */
-  async pickSig(ev: Event) {
-    const input = ev.target as HTMLInputElement, file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    if (!/^image\/(png|jpeg)$/.test(file.type)) return this.ui.toast('Choose a JPG or PNG image.', 'danger');
-    if (file.size > 8 * 1024 * 1024) return this.ui.toast('That image is too large (max 8 MB).', 'danger');
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
-      const k = Math.min(1, 600 / img.width, 200 / img.height);
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-      const g = c.getContext('2d')!;
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      this.sigImage.set(c.toDataURL('image/jpeg', 0.85));
-    } catch { this.ui.toast('Could not read that image.', 'danger'); } finally { URL.revokeObjectURL(url); }
-  }
-  async submitSign() {
-    const sf = this.signFor();
-    if (!sf || !this.canSign()) return;
-    const body = this.sigMode() === 'type'
-      ? { signatureType: 'TYPED', signatureName: this.sigName().trim() }
-      : { signatureType: 'IMAGE', signatureImage: this.sigImage() };
+  // ---- Parent signature (typed, drawn or uploaded) at the end of the report card, saved with the acknowledgement
+  protected resign = signal('');
+  async submitSign(e: any, studentId: string, body: SignatureBody) {
     this.busy.set(true);
     try {
-      const r = await this.api.post(`/school/exams/${sf.e.examId}/report-card/${sf.studentId}/acknowledge`, { ...body, confirmed: true });
-      // show the signature straight away (the server keeps it once it stores signatures)
-      const ack = { ...body, ...(r.data?.acknowledgement || {}), parentName: r.data?.acknowledgement?.parentName || this.auth.user()?.name };
-      this.mine.update((list) => (list || []).map((x) => (x.examId === sf.e.examId ? { ...x, acknowledgement: ack } : x)));
-      this.signFor.set(null);
-      this.ui.toast(r.message || 'Report card signed and acknowledged', 'success');
+      const r = await this.api.post(`/school/exams/${e.examId}/report-card/${studentId}/acknowledge`, body);
+      const ack = { ...body, ...(r.data?.acknowledgement || {}), parentName: r.data?.acknowledgement?.parentName || this.auth.user()?.name, signedAt: r.data?.acknowledgement?.signedAt || new Date().toISOString() };
+      this.mine.update((list) => (list || []).map((x) => (x.examId === e.examId ? { ...x, acknowledgement: ack } : x)));
+      this.resign.set('');
+      this.ui.toast(r.message || 'Report card signed. Thank you!', 'success');
     } catch (err) { this.ui.error(err); } finally { this.busy.set(false); }
   }
   /** Exam for several sections: average, pass % and marks progress of every section side by side. */

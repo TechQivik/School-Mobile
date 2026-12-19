@@ -13,7 +13,7 @@ import { NamesService } from '../../core/names.service';
 import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 
-const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_']);
+const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_', 'photoUrl', 'history', 'password']);
 
 @Component({
   selector: 'app-module-detail',
@@ -42,7 +42,8 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
           <div class="tq-card tq-empty"><div class="ico err"><ion-icon name="alert-circle-outline" /></div><h3>Couldn’t open this record</h3><p>{{ error() }}</p></div>
         } @else {
           <section class="head tq-card">
-            <div class="tq-avatar big" [style.background]="tone().bg" [style.color]="tone().fg">{{ ini() }}</div>
+            @if (item()?.photoUrl) { <img class="tq-avatar big pic" [src]="item().photoUrl" alt="" /> }
+            @else { <div class="tq-avatar big" [style.background]="tone().bg" [style.color]="tone().fg">{{ ini() }}</div> }
             <div class="grow">
               <h2>{{ titleText() }}</h2>
               <div class="meta">Added {{ fmt(item().createdAt) }}</div>
@@ -126,6 +127,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
     .ftab td { padding: 8px 4px; border-bottom: 1px solid #f1f5f9; } .ftab .r { text-align: right; white-space: nowrap; }
     .ftab tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid #0f172a; }
     .head { display: flex; align-items: center; gap: 14px; padding: 16px; }
+    .tq-avatar.pic { object-fit: cover; padding: 0; }
     .tq-avatar.big { width: 54px; height: 54px; flex-basis: 54px; border-radius: 16px; font-size: 18px; }
     .grow { flex: 1; min-width: 0; }
     h2 { margin: 0; font-size: 19px; font-weight: 750; letter-spacing: -0.3px; word-break: break-word; }
@@ -181,6 +183,16 @@ export class ModuleDetailPage {
   private namesSvc = inject(NamesService);
   private files = inject(FilesService);
   private names = computed(() => this.namesSvc.names());
+  /** Signed-in teacher's staff record id (maintenance jobs assigned to them). */
+  protected myTeacherId = signal('');
+  private async patchRecord(body: Record<string, any>, done: string) {
+    this.acting.set(true);
+    try {
+      const r = await this.api.patch(`/school/${this.mod!.path}/${this.id}`, body);
+      this.item.set({ ...this.item(), ...(r.data.item || body) });
+      await this.ui.toast(done, 'success');
+    } catch (e) { this.ui.error(e); } finally { this.acting.set(false); }
+  }
   /** Extra actions for this record, mirroring the website (School Admin only on the server). */
   protected extra = computed(() => {
     const it = this.item(), m = this.mod, admin = this.role() === 'SCHOOL_ADMIN';
@@ -192,7 +204,13 @@ export class ModuleDetailPage {
     if (has('report-payment') && this.role() === 'PARENT' && it.status !== 'PAID') out.push({ key: 'report-payment', label: 'I have paid – tell the school', icon: 'checkmark-done-outline', primary: true });
     if (has('cert-view') && staff) out.push({ key: 'cert-view', label: 'View certificate', icon: 'eye-outline', primary: true });
     if (has('cert-pdf') && staff) out.push({ key: 'cert-pdf', label: 'Download certificate (PDF)', icon: 'download-outline' });
-    if (has('parent-login') && admin) out.push({ key: 'parent-login', label: 'Create login (username & password)', icon: 'key-outline', primary: true });
+    if (has('parent-login') && admin && !it.userId) out.push({ key: 'parent-login', label: 'Create login (username & password)', icon: 'key-outline', primary: true });
+    if (has('visitor-in') && admin && it.status === 'EXPECTED') out.push({ key: 'visitor-in', label: 'Check in now', icon: 'log-in-outline', primary: true });
+    if (has('visitor-out') && admin && it.status === 'ON_CAMPUS') out.push({ key: 'visitor-out', label: 'Check out now', icon: 'log-out-outline', primary: true });
+    if (has('gate-decide') && admin && it.status === 'PENDING') out.push({ key: 'gate-decide', label: 'Approve or reject', icon: 'checkmark-circle-outline', primary: true });
+    const assignedToMe = !!this.myTeacherId() && String(it.assignedStaffId || '') === this.myTeacherId();
+    if (has('maint-progress') && it.status !== 'COMPLETED' && (admin || assignedToMe)) out.push({ key: 'maint-progress', label: 'Update progress', icon: 'construct-outline', primary: true });
+    if (has('maint-history') && staff && it.history?.length) out.push({ key: 'maint-history', label: `History (${it.history.length})`, icon: 'time-outline' });
     if (has('class-students') && staff) out.push({ key: 'class-students', label: 'View students', icon: 'people-outline', primary: true });
     if (has('route-students') && staff) out.push({ key: 'route-students', label: 'Students on this route', icon: 'people-outline' });
     // Publishing results follows the Marks "Edit" setting (teachers can be allowed to publish too).
@@ -286,6 +304,7 @@ export class ModuleDetailPage {
   }
 
   ionViewWillEnter() {
+    if (this.mod?.key === 'maintenance' && this.role() === 'TEACHER' && !this.myTeacherId()) this.api.get('/school/my-teacher-profile').then((r) => this.myTeacherId.set(String(r.data.profile?._id || ''))).catch(() => {});
     this.load();
     if (this.family.isFamily()) this.family.load();
   }
@@ -350,6 +369,38 @@ export class ModuleDetailPage {
       } finally {
         this.acting.set(false);
       }
+      return;
+    }
+    if (key === 'visitor-in' || key === 'visitor-out') {
+      const body = key === 'visitor-in' ? { status: 'ON_CAMPUS', entryAt: new Date().toISOString() } : { status: 'CHECKED_OUT', exitAt: new Date().toISOString() };
+      await this.patchRecord(body, key === 'visitor-in' ? 'Visitor checked in' : 'Visitor checked out');
+      return;
+    }
+    if (key === 'gate-decide') {
+      const status = await this.ui.choose('Gate pass decision', [{ text: 'Approve', value: 'APPROVED' }, { text: 'Reject', value: 'REJECTED', role: 'destructive' }]);
+      if (!status) return;
+      const v = await this.ui.form(status === 'APPROVED' ? 'Approve gate pass' : 'Reject gate pass', [{ name: 'decisionNote', label: 'Note for the parent (optional)', value: '' }], status === 'APPROVED' ? 'Approve' : 'Reject', 'Parents get a notification.');
+      if (!v) return;
+      this.acting.set(true);
+      try {
+        const r = await this.api.patch(`/school/gate-passes/${this.id}/decision`, { status, decisionNote: String(v['decisionNote'] || '') });
+        this.item.set({ ...this.item(), ...(r.data.item || { status }) });
+        await this.ui.toast(`Gate pass ${status === 'APPROVED' ? 'approved' : 'rejected'}`, 'success');
+      } catch (e) { this.ui.error(e); } finally { this.acting.set(false); }
+      return;
+    }
+    if (key === 'maint-progress') {
+      const status = await this.ui.choose('Work status', [{ text: 'Pending', value: 'PENDING' }, { text: 'In progress', value: 'IN_PROGRESS' }, { text: 'Completed', value: 'COMPLETED' }]);
+      if (!status) return;
+      const v = await this.ui.form('Work notes', [{ name: 'resolutionNotes', label: 'What was done? (optional)', value: this.item()?.resolutionNotes || '' }], 'Save', '');
+      if (!v) return;
+      await this.patchRecord({ status, ...(String(v['resolutionNotes'] || '').trim() ? { resolutionNotes: String(v['resolutionNotes']).trim() } : {}) }, 'Progress updated');
+      return;
+    }
+    if (key === 'maint-history') {
+      const h = (this.item()?.history || []) as any[];
+      const label = (x: string) => ({ PENDING: 'Pending', IN_PROGRESS: 'In progress', COMPLETED: 'Completed' } as Record<string, string>)[x] || x;
+      await this.ui.alert('Maintenance history', h.slice().reverse().map((x) => `• ${new Date(x.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} – ${label(x.status)}${x.note ? ': ' + x.note : ''}`).join('\n'));
       return;
     }
     if (key === 'parent-login') {

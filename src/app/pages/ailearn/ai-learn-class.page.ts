@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { IonButtons, IonContent, IonHeader, IonMenuButton, IonRefresher, IonRefresherContent, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
+import { CountUpDirective } from '../shared/count-up.directive';
 import { UiService } from '../../core/ui.service';
 import { LANG_CHIPS, LETTERS, saveLang, savedLang } from './ai-learn-shared';
 
@@ -14,7 +15,7 @@ const localToday = () => { const d = new Date(Date.now() + 5.5 * 36e5); return d
 @Component({
   selector: 'app-ai-learn-class',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSpinner, IonRefresher, IonRefresherContent],
+  imports: [CountUpDirective, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSpinner, IonRefresher, IonRefresherContent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar"><ion-buttons slot="start"><ion-menu-button /></ion-buttons><ion-title>AI Learning</ion-title></ion-toolbar>
@@ -39,8 +40,8 @@ const localToday = () => { const d = new Date(Date.now() + 5.5 * 36e5); return d
 
         @if (r(); as R) {
           <div class="kpis">
-            <div class="tq-card k"><b>{{ R.stats.done }}/{{ R.stats.students }}</b><small>Finished quiz</small></div>
-            <div class="tq-card k"><b>{{ R.stats.averagePct === null ? '—' : R.stats.averagePct + '%' }}</b><small>Average score</small></div>
+            <div class="tq-card k"><b [appCountUp]="R.stats.done + '/' + R.stats.students"></b><small>Finished quiz</small></div>
+            <div class="tq-card k"><b [appCountUp]="R.stats.averagePct === null ? '—' : R.stats.averagePct + '%'"></b><small>Average score</small></div>
             <div class="tq-card k"><b>{{ R.stats.explainUsed }}</b><small>Re-explanations</small></div>
             <div class="tq-card k"><b>{{ R.stats.questionsAsked }}</b><small>Questions asked</small></div>
           </div>
@@ -103,14 +104,14 @@ const localToday = () => { const d = new Date(Date.now() + 5.5 * 36e5); return d
               <section class="tq-card tq-pad">
                 @for (q of R.perQuestion; track q.index) {
                   <div class="pq"><div class="pl"><span>Q{{ q.index + 1 }}. {{ q.question }}</span><b>{{ q.correctPct === null ? '—' : q.correctPct + '%' }}</b></div>
-                    <div class="bar"><span [style.width.%]="q.correctPct || 0" [class.low]="q.correctPct !== null && q.correctPct < 50"></span></div>
+                    <div class="bar"><span class="tq-grow" [style.width.%]="q.correctPct || 0" [class.low]="q.correctPct !== null && q.correctPct < 50"></span></div>
                     @if (q.commonWrong) { <small>Most common wrong answer: “{{ q.options[q.commonWrong.choice] }}” ({{ q.commonWrong.count }})</small> }
                   </div>
                 } @empty { <div class="muted">No questions yet.</div> }
               </section>
               <div class="tq-section-title">AI suggestions for you</div>
               @if (R.suggestions; as S) {
-                <section class="tq-card tq-pad sug">
+                <section class="tq-card tq-pad sug ai-glow ai-reveal">
                   <p class="sum">{{ S.summary }}</p>
                   @if (S.strengths?.length) { <h4>👍 Understood well</h4><ul>@for (x of S.strengths; track $index) { <li>{{ x }}</li> }</ul> }
                   @if (S.gaps?.length) { <h4>🧩 Needs more work</h4><ul>@for (x of S.gaps; track $index) { <li>{{ x }}</li> }</ul> }
@@ -120,7 +121,7 @@ const localToday = () => { const d = new Date(Date.now() + 5.5 * 36e5); return d
                   <small class="muted">Made {{ timeText(R.suggestedAt) }}</small>
                 </section>
               }
-              <button class="btn" [disabled]="busy() || !R.stats.started" (click)="suggest()">{{ busy() === 'suggest' ? 'Analysing answers…' : R.suggestions ? '✨ Refresh AI suggestions' : '✨ Get AI suggestions' }}</button>
+              <button class="btn" [disabled]="busy() || !R.stats.started" (click)="suggest()">{{ busy() === 'suggest' ? '✨ Qivi is analysing answers…' : R.suggestions ? '✨ Refresh AI suggestions' : '✨ Get AI suggestions' }}</button>
               @if (!R.stats.started) { <p class="muted center">Suggestions are ready after students open the lesson.</p> }
             }
 
@@ -132,8 +133,8 @@ const localToday = () => { const d = new Date(Date.now() + 5.5 * 36e5); return d
               </section>
               <div class="tq-section-title">Ask AI for teaching help <small class="muted">{{ askLeft() }} of 10 left today</small></div>
               <section class="tq-card tq-pad tchat">
-                @for (m of asks(); track $index) { <div class="tq">{{ m.q }}</div><div class="ta2">{{ m.a }}</div> }
-                @if (busy() === 'ask') { <div class="ta2"><ion-spinner name="dots" /></div> }
+                @for (m of asks(); track $index) { <div class="tq">{{ m.q }}</div><div class="ta2 ai-reveal">{{ m.a }}</div> }
+                @if (busy() === 'ask') { <div class="ta2"><span class="ai-orb"></span> <span class="ai-shine">Thinking…</span></div> }
                 <div class="comp"><input class="sel" [value]="draft()" (input)="draft.set($any($event.target).value)" (keyup.enter)="ask()" placeholder="e.g. A fun way to explain training data?" maxlength="600" />
                   <button class="btn sm" [disabled]="!draft().trim() || busy() || !askLeft()" (click)="ask()">Ask</button></div>
               </section>

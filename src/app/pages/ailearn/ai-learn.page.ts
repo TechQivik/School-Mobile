@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { IonBackButton, IonButtons, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSpinner } from '@ionic/angular';
+import { IonBackButton, IonButtons, IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
+import { CountUpDirective } from '../shared/count-up.directive';
 import { FamilyService } from '../../core/family.service';
 import { UiService } from '../../core/ui.service';
 import { LANG_CHIPS, LETTERS, STYLES, saveLang, savedLang, styleOf } from './ai-learn-shared';
@@ -14,12 +15,13 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
 @Component({
   selector: 'app-ai-learn',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonContent, IonIcon, IonSpinner, IonRefresher, IonRefresherContent, IonButtons, IonBackButton],
+  imports: [CountUpDirective, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonButtons, IonBackButton],
   template: `
     <ion-content [fullscreen]="true" #content>
       <ion-refresher slot="fixed" (ionRefresh)="reload($event)"><ion-refresher-content /></ion-refresher>
-      <header class="fx-head aihead">
+      <header class="fx-head aihead ai-surface">
         <span class="blob b1"></span><span class="blob b2"></span>
+        <span class="ai-sparkles"><i></i><i></i><i></i><i></i><i></i></span>
         <div class="top">
           <ion-buttons><ion-back-button defaultHref="/home" text="" color="light" /></ion-buttons>
           <div class="kicker">🤖 AI Learning{{ lesson() ? ' · Day ' + lesson().dayNo : '' }}</div>
@@ -27,7 +29,7 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
         <h1>{{ lesson()?.content.title || 'Learn AI every day' }}</h1>
         @if (lesson()) { <p class="hook">{{ lesson().content.hook }}</p> }
         <div class="pills">
-          <span class="fx-pill">⭐ {{ sum()?.totalPoints ?? 0 }} points</span>
+          <span class="fx-pill">⭐ <span [appCountUp]="(sum()?.totalPoints ?? 0) + ' points'"></span></span>
           <span class="fx-pill">🔥 {{ sum()?.streak ?? 0 }} day streak</span>
           @if (child()) { <span class="fx-pill">{{ child().className || lesson()?.gradeLabel }}</span> }
         </div>
@@ -52,7 +54,7 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
 
         @if (err()) { <div class="fx-card errbox">{{ err() }} <button class="lnk" (click)="load()">Try again</button></div> }
         @if (loading() && !lesson()) {
-          <div class="fx-card wait"><ion-spinner name="dots" /><b>Qivi is preparing today’s lesson…</b><small>Written just for {{ child()?.name?.split(' ')?.[0] || 'you' }}’s class. This takes a few seconds the first time.</small></div>
+          <div class="fx-card wait ai-glow"><span class="ai-orb big"></span><b class="ai-shine">Qivi is preparing today’s lesson…</b><small>Written just for {{ child()?.name?.split(' ')?.[0] || 'you' }}’s class. This takes a few seconds the first time.</small></div>
         }
 
         @if (lesson(); as L) {
@@ -87,9 +89,9 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
                   <button class="sty" [disabled]="busy() || !prog()?.explainLeft" (click)="explain(s.key)"><span>{{ s.icon }}</span>{{ s.label }}</button>
                 }
               </div>
-              @if (busy() === 'explain') { <div class="fx-card card thinking"><ion-spinner name="dots" /> Qivi is explaining another way…</div> }
+              @if (busy() === 'explain') { <div class="fx-card card thinking ai-glow"><span class="ai-orb"></span> <span class="ai-shine">Qivi is explaining another way…</span></div> }
               @for (x of explanationsNewest(); track x.at) {
-                <section class="fx-card card expl fx-pop">
+                <section class="fx-card card expl ai-reveal">
                   <div class="lbl">{{ styleIcon(x.style) }} {{ styleLabel(x.style) }}</div>
                   <p class="para pre">{{ x.text }}</p>
                 </section>
@@ -106,9 +108,9 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
                 }
                 @for (c of prog()?.chat || []; track c.at) {
                   <div class="row me"><div class="bub">{{ c.q }}</div></div>
-                  <div class="row"><span class="ava">🤖</span><div class="bub ai pre">{{ c.a }}</div></div>
+                  <div class="row"><span class="ava">🤖</span><div class="bub ai pre ai-reveal">{{ c.a }}</div></div>
                 }
-                @if (busy() === 'ask') { <div class="row"><span class="ava">🤖</span><div class="bub ai"><span class="dots"><i></i><i></i><i></i></span></div></div> }
+                @if (busy() === 'ask') { <div class="row"><span class="ava">🤖</span><div class="bub ai"><span class="ai-orb"></span> <span class="ai-shine">Thinking…</span></div></div> }
               </section>
               <div class="composer fx-card">
                 <input [value]="draft()" (input)="draft.set($any($event.target).value)" (keyup.enter)="ask()" maxlength="500"
@@ -120,8 +122,8 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
 
             @case ('quiz') {
               @if (prog()?.completed) {
-                <section class="fx-card card result fx-pop">
-                  <div class="score">{{ prog().score }}/{{ prog().total }}</div>
+                <section class="fx-card card result fx-pop" [class.tq-burst]="prog().score === prog().total">
+                  <div class="score" [appCountUp]="prog().score + '/' + prog().total"></div>
                   <div class="earned">+{{ prog().points }} points</div>
                   <p>{{ resultText() }}</p>
                 </section>
@@ -148,9 +150,9 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
 
             @case ('progress') {
               <div class="kpis">
-                <div class="fx-card k"><b>{{ sum()?.totalPoints ?? 0 }}</b><small>Total points</small></div>
+                <div class="fx-card k"><b [appCountUp]="sum()?.totalPoints ?? 0"></b><small>Total points</small></div>
                 <div class="fx-card k"><b>{{ sum()?.streak ?? 0 }} 🔥</b><small>Day streak</small></div>
-                <div class="fx-card k"><b>{{ sum()?.lessonsDone ?? 0 }}</b><small>Lessons done</small></div>
+                <div class="fx-card k"><b [appCountUp]="sum()?.lessonsDone ?? 0"></b><small>Lessons done</small></div>
                 <div class="fx-card k"><b>{{ sum()?.rank ? '#' + sum().rank : '—' }}</b><small>{{ sum()?.classSize ? 'in class of ' + sum().classSize : 'Class rank' }}</small></div>
               </div>
               @if (sum()?.badges?.length) {
@@ -171,6 +173,7 @@ type Tab = 'learn' | 'ask' | 'quiz' | 'progress';
     </ion-content>
   `,
   styles: `
+    .ai-orb.big { width: 34px; height: 34px; margin-bottom: 6px; } .aihead { position: relative; }
     .aihead { padding-bottom: 70px; background: radial-gradient(120% 120% at 100% 0%, #a855f7 0%, rgba(168,85,247,0) 55%), linear-gradient(150deg, #0b1740 0%, #4f46e5 70%); }
     .top { display: flex; align-items: center; gap: 4px; margin-left: -10px; }
     .kicker { font-size: 13px; font-weight: 700; opacity: .9; letter-spacing: .2px; }

@@ -39,10 +39,13 @@ export class FamilyService {
       this.loaded.set(false);
     }
     this.forUser = uid;
+    // show the children saved on this phone straight away; the fresh list replaces it in a moment
+    const saved = this.api.peek('/school/my-children')?.data?.items;
+    if (saved?.length && !this.children().length) { this.children.set(saved); this.loaded.set(true); }
     this.pending = this.api
       .get('/school/my-children')
       .then((r) => (r.data.items || []) as Child[])
-      .catch(() => [] as Child[])
+      .catch(() => (saved || []) as Child[])
       .then((items) => {
         this.children.set(items);
         this.loaded.set(true);

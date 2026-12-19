@@ -1,3 +1,4 @@
+import { clearBriefs } from './brief-store';
 import { Injectable } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
 import { API_URL } from './config';
@@ -20,6 +21,39 @@ export class ApiService {
    * and refresh in the background. Any save/delete clears it so nothing stale is shown after a change.
    */
   private cache = new Map<string, any>();
+  /** GETs already on their way: a second identical request waits for the first instead of calling again. */
+  private inflight = new Map<string, Promise<any>>();
+
+  /**
+   * The start-up data (who you are, school settings, children, home screen) is also kept on the phone,
+   * so the app opens instantly with the last data and refreshes in the background.
+   */
+  private static readonly KEEP = /^\/(auth\/me|school\/(tenant|my-children|dashboard|notifications|homework|fee-invoices|my-results|my-teacher-profile|timetable|ai\/daily-summary|ai\/school-brief))\?/;
+  private static readonly STORE = 'tq-cache-v1';
+  private saveTimer: any = null;
+  constructor() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ApiService.STORE) || '{}');
+      for (const [k, v] of Object.entries(saved)) this.cache.set(k, v);
+    } catch { /* nothing saved yet */ }
+  }
+  private persist() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      try {
+        const keep: Record<string, any> = {};
+        let size = 0;
+        for (const [k, v] of this.cache) {
+          if (!ApiService.KEEP.test(k)) continue;
+          const len = JSON.stringify(v).length;
+          if (len > 120_000 || size + len > 900_000) continue;
+          keep[k] = v; size += len;
+        }
+        localStorage.setItem(ApiService.STORE, JSON.stringify(keep));
+      } catch { /* storage full or blocked: the memory cache still works */ }
+    }, 400);
+  }
+  private forget() { this.cache.clear(); this.inflight.clear(); clearBriefs(); try { localStorage.removeItem(ApiService.STORE); } catch { /* */ } }
   private key(path: string, query?: Record<string, any>) {
     const q = Object.entries(query || {}).filter(([, v]) => v !== undefined && v !== null && v !== '').sort(([a], [b]) => a.localeCompare(b));
     return path + '?' + new URLSearchParams(q.map(([k, v]) => [k, String(v)])).toString();
@@ -30,6 +64,7 @@ export class ApiService {
   }
   clearCache() {
     this.cache.clear();
+    this.persist();
   }
 
   /** Called when the server says the session is no longer valid. */
@@ -47,7 +82,7 @@ export class ApiService {
 
   async setToken(token: string | null): Promise<void> {
     this.token = token;
-    this.cache.clear();
+    this.forget(); // never show the previous person's data
     this.loaded = true;
     if (token) await Preferences.set({ key: TOKEN_KEY, value: token });
     else await Preferences.remove({ key: TOKEN_KEY });
@@ -100,14 +135,19 @@ export class ApiService {
       this.onBlocked(json.message || 'Your school account is not available right now.');
     }
     if (!res.ok) throw new ApiError(json.message || `Request failed (${res.status})`, res.status);
-    if ((opts.method || 'GET') !== 'GET') this.cache.clear();
+    if ((opts.method || 'GET') !== 'GET') { this.cache.clear(); this.persist(); }
     return json as T;
   }
 
-  async get<T = any>(path: string, query?: Record<string, any>): Promise<T> {
-    const r = await this.request<T>(path, { query });
-    this.cache.set(this.key(path, query), r);
-    return r;
+  get<T = any>(path: string, query?: Record<string, any>): Promise<T> {
+    const k = this.key(path, query);
+    const running = this.inflight.get(k);
+    if (running) return running;
+    const p = this.request<T>(path, { query })
+      .then((r) => { this.cache.set(k, r); if (ApiService.KEEP.test(k)) this.persist(); return r; })
+      .finally(() => this.inflight.delete(k));
+    this.inflight.set(k, p);
+    return p;
   }
   post<T = any>(path: string, body?: unknown) {
     return this.request<T>(path, { method: 'POST', body: body ?? {} });

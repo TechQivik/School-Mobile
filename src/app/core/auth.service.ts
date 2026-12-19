@@ -53,10 +53,22 @@ export class AuthService {
   restore(): Promise<User | null> {
     this.restored ??= (async () => {
       if (!(await this.api.loadToken())) return null;
+      // Fast start: show the app at once with the session saved on this phone, then check it with the server.
+      const savedMe = this.api.peek('/auth/me');
+      const savedTenant = this.api.peek('/school/tenant');
+      if (savedMe?.data?.user && (savedMe.data.user.role === 'SUPER_ADMIN' || savedTenant?.data)) {
+        this.user.set(savedMe.data.user);
+        if (savedTenant?.data) this.applyTenant(savedTenant.data);
+        this.refreshSession(); // in the background
+        return savedMe.data.user;
+      }
       try {
-        const r = await this.api.get('/auth/me');
+        // who am I + school settings at the same time (not one after the other)
+        const [r, tenant] = await Promise.all([this.api.get('/auth/me'), this.api.get('/school/tenant').catch(() => null)]);
         this.user.set(r.data.user);
-        await this.loadModules();
+        if (r.data.user.role === 'SUPER_ADMIN') await this.loadModules();
+        else if (tenant?.data) this.applyTenant(tenant.data);
+        else await this.loadModules();
         return r.data.user;
       } catch (e) {
         if (e instanceof ApiError && [402, 403, 503].includes(e.status)) this.notice.set(e.message);
@@ -102,7 +114,31 @@ export class AuthService {
     this.user.set(r.data.user);
     this.restored = Promise.resolve(r.data.user);
     await this.loadModules();
+    this.api.get('/auth/me').catch(() => {}); // saved on the phone so the next start is instant
     return r.data.user;
+  }
+
+  /** Re-checks the saved session after a fast start (signed out elsewhere, plan changed, new permissions…). */
+  private async refreshSession() {
+    try {
+      const [r, tenant] = await Promise.all([this.api.get('/auth/me'), this.api.get('/school/tenant').catch(() => null)]);
+      const before = this.user();
+      if (JSON.stringify(before) !== JSON.stringify(r.data.user)) this.user.set(r.data.user);
+      if (r.data.user.role === 'SUPER_ADMIN') return this.loadModules();
+      if (tenant?.data) this.applyTenant(tenant.data);
+    } catch (e) {
+      if (e instanceof ApiError && [402, 403, 503].includes(e.status)) this.notice.set(e.message);
+      // 401 signs out through onUnauthorized; no internet: keep working with the saved data
+    }
+  }
+
+  private applyTenant(d: any) {
+    const t = withIncluded(d.modules || [], d.permissions || null);
+    this.modules.set(t.modules);
+    this.permissions.set(t.permissions);
+    this.planEnds.set(d.endDate || null);
+    this.schoolName.set(d.schoolName || '');
+    applySchoolTheme(d.theme, d.branding);
   }
 
   async loadModules(): Promise<void> {
@@ -114,12 +150,7 @@ export class AuthService {
     }
     try {
       const r = await this.api.get('/school/tenant');
-      const t = withIncluded(r.data.modules || [], r.data.permissions || null);
-      this.modules.set(t.modules);
-      this.permissions.set(t.permissions);
-      this.planEnds.set(r.data.endDate || null);
-      this.schoolName.set(r.data.schoolName || '');
-      applySchoolTheme(r.data.theme, r.data.branding);
+      this.applyTenant(r.data);
     } catch {
       this.modules.set(new Set());
       this.permissions.set(null);

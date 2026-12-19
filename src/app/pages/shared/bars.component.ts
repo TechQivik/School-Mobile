@@ -8,7 +8,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     @for (r of rows(); track r.label) {
       <div class="r">
         <div class="l"><span>{{ r.label }}</span><b>{{ r.text ?? r.value }}</b></div>
-        <div class="b"><span [style.width.%]="max() ? (r.value / max()) * 100 : 0" [style.background]="color()"></span></div>
+        <div class="b"><span class="tq-grow" [style.animation-delay.ms]="$index * 60" [style.width.%]="max() ? (r.value / max()) * 100 : 0" [style.background]="color()"></span></div>
       </div>
     } @empty {
       <div class="none">No data yet.</div>

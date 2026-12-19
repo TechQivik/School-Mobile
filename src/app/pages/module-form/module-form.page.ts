@@ -675,9 +675,9 @@ export class ModuleFormPage {
       const raw = r.data.item || {};
       const it = this.mod!.toForm ? this.mod!.toForm(raw) : raw;
       if (this.fields.some((f) => f.type === 'certs')) this.savedCerts.set(raw.previousInstitutionCertificates || []);
-      if (this.fields.some((f) => f.type === 'classStudent')) Object.assign(this.model, { classId: raw.classId || '', studentId: raw.studentId || '' });
+      if (this.fields.some((f) => f.type === 'classStudent')) Object.assign(this.model, { classId: raw.classId?._id || raw.classId || '', studentId: raw.studentId?._id || raw.studentId || '' });
       const val = (f: Field, v: any) => (v === null || v === undefined ? (f.type === 'checkbox' ? false : '') : f.type === 'date' && typeof v === 'string' ? v.slice(0, 10)
-        : f.type === 'time' ? normalizeTime(v) || '' : f.type === 'ref' && typeof v === 'object' ? v._id : v);
+        : f.type === 'time' ? normalizeTime(v) || '' : v && typeof v === 'object' && !Array.isArray(v) && v._id ? String(v._id) : v);
       for (const f of this.fields) {
         if (f.type === 'lines') this.model[f.key] = (it[f.key] || []).map((row: any) => Object.fromEntries((f.sub || []).map((c) => [c.key, val(c, row[c.key])])));
         else if (f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'chips') this.model[f.key] = (it[f.key] || []).map(String);

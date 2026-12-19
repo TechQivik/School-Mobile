@@ -99,7 +99,7 @@ ion-header.tq-header::after { display: none; }
 /* Hero banner */
 .tq-hero {
   position: relative; overflow: hidden; color: #fff; border-radius: 20px; padding: 20px;
-  background: var(--tq-gradient); box-shadow: 0 10px 30px rgba(20, 71, 230, 0.25);
+  background: var(--tq-gradient); box-shadow: 0 10px 30px rgba(var(--ion-color-primary-rgb), 0.25);
 }
 .tq-hero::before, .tq-hero::after {
   content: ''; position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.08);
@@ -111,7 +111,7 @@ ion-header.tq-header::after { display: none; }
 /* Avatar initials */
 .tq-avatar {
   width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; display: grid; place-items: center;
-  font-weight: 700; font-size: 15px; color: var(--tq-blue); background: rgba(20, 71, 230, 0.1);
+  font-weight: 700; font-size: 15px; color: var(--tq-blue); background: rgba(var(--ion-color-primary-rgb), 0.1);
 }
 
 /* Status chips */
@@ -130,7 +130,7 @@ ion-header.tq-header::after { display: none; }
 .tq-empty { text-align: center; padding: 56px 24px; color: var(--tq-muted); }
 .tq-empty .ico {
   width: 72px; height: 72px; margin: 0 auto 14px; border-radius: 22px; display: grid; place-items: center;
-  background: rgba(20, 71, 230, 0.08); color: var(--tq-blue); font-size: 34px;
+  background: rgba(var(--ion-color-primary-rgb), 0.08); color: var(--tq-blue); font-size: 34px;
 }
 .tq-empty h3 { margin: 0 0 6px; color: var(--tq-text); font-size: 17px; font-weight: 650; }
 .tq-empty p { margin: 0; font-size: 14px; }
@@ -141,11 +141,11 @@ ion-input.tq-input, ion-textarea.tq-input, ion-select.tq-input {
   margin-bottom: 14px;
 }
 ion-button.tq-btn { --border-radius: 12px; height: 50px; font-weight: 650; letter-spacing: 0.2px; text-transform: none; }
-ion-button.tq-btn-gradient { --background: var(--tq-gradient); --background-activated: var(--tq-navy-2); --box-shadow: 0 8px 20px rgba(20, 71, 230, 0.3); }
+ion-button.tq-btn-gradient { --background: var(--tq-gradient); --background-activated: var(--tq-navy-2); --box-shadow: 0 8px 20px rgba(var(--ion-color-primary-rgb), 0.3); }
 
 ion-searchbar.tq-search { --background: var(--tq-bg); --border-radius: 12px; --box-shadow: none; padding: 8px 12px; }
 
-ion-fab-button { --background: var(--tq-gradient); --box-shadow: 0 8px 20px rgba(20, 71, 230, 0.35); }
+ion-fab-button { --background: var(--tq-gradient); --box-shadow: 0 8px 20px rgba(var(--ion-color-primary-rgb), 0.35); }
 
 ion-segment.tq-segment { --background: #eef1f8; border-radius: 12px; padding: 3px; }
 ion-segment.tq-segment ion-segment-button { --indicator-color: #fff; --color-checked: var(--tq-blue); --border-radius: 10px; min-height: 36px; font-weight: 600; text-transform: none; letter-spacing: 0; }
@@ -160,12 +160,12 @@ ion-segment.tq-segment ion-segment-button { --indicator-color: #fff; --color-che
   --fx-pink: #ec4899;
   --fx-orange: #f97316;
   --fx-teal: #14b8a6;
-  --fx-ai: linear-gradient(135deg, #7c3aed 0%, #1447e6 55%, #1ea7ff 100%);
+  --fx-ai: linear-gradient(135deg, #7c3aed 0%, var(--tq-blue) 55%, var(--tq-cyan) 100%);
 }
 .fx-page { padding: 0 16px 40px; max-width: 760px; margin: 0 auto; }
 .fx-head {
   position: relative; overflow: hidden; color: #fff; padding: calc(18px + env(safe-area-inset-top)) 18px 64px;
-  background: radial-gradient(120% 120% at 100% 0%, #1ea7ff 0%, rgba(30, 167, 255, 0) 55%), linear-gradient(150deg, #0b1740 0%, #1447e6 70%);
+  background: radial-gradient(120% 120% at 100% 0%, var(--tq-cyan) 0%, transparent 55%), linear-gradient(150deg, var(--tq-navy) 0%, var(--tq-blue) 70%);
   border-bottom-left-radius: 32px; border-bottom-right-radius: 32px;
 }
 .fx-head .blob { position: absolute; border-radius: 50%; filter: blur(2px); }
@@ -225,3 +225,72 @@ app-tab-bar.tabs.hide { transform: translateY(110%); opacity: 0; pointer-events:
 
 /* Information pop-ups: keep line breaks (lists of students etc.) */
 .tq-info-alert .alert-message { white-space: pre-line; max-height: 55vh; overflow-y: auto; }
+
+/* ================= Motion system (v23) =================
+   Calm, quick, purposeful: things rise into place, numbers count up, charts draw themselves,
+   AI content glows and fades in like it is being written. Everything turns off with "reduce motion". */
+:root { --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* page content rises in, one after another (first 10 blocks) */
+.tq-page > :not(ion-refresher):not(.pick) { animation: fxUp .5s var(--ease-out) both; }
+@for $i from 1 through 10 { .tq-page > :nth-child(#{$i}) { animation-delay: #{($i - 1) * 0.04}s; } }
+
+/* cards and tiles: gentle press feedback */
+button.tq-card, a.tq-card, .fx-card[role="button"], a.fx-card, button.fx-card { transition: transform .16s var(--ease-out), box-shadow .2s ease; }
+button.tq-card:active, a.tq-card:active, a.fx-card:active, button.fx-card:active { transform: scale(.982); }
+ion-fab-button { transition: transform .2s var(--ease-spring); } ion-fab-button:active { transform: scale(.92) rotate(90deg); }
+
+/* skeleton shimmer while loading */
+.tq-skel { position: relative; overflow: hidden; background: #eef2f7; border-radius: 10px; min-height: 14px; }
+.tq-skel::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); animation: tqShimmer 1.3s infinite; }
+@keyframes tqShimmer { to { transform: translateX(100%); } }
+
+/* ---- AI look ---- */
+/* living gradient for AI headers and buttons */
+.ai-surface { background-size: 220% 220% !important; animation: aiShift 9s ease-in-out infinite; }
+@keyframes aiShift { 0%, 100% { background-position: 0% 40%; } 50% { background-position: 100% 60%; } }
+/* glowing border for AI cards */
+.ai-glow { position: relative; isolation: isolate; }
+.ai-glow::before { content: ''; position: absolute; inset: -1.5px; border-radius: inherit; z-index: -1; padding: 1.5px;
+  background: conic-gradient(from var(--ai-a, 0deg), #7c3aed, var(--tq-blue), #06b6d4, #a855f7, #7c3aed);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: .75; animation: aiSpin 6s linear infinite; }
+@property --ai-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes aiSpin { to { --ai-a: 360deg; } }
+/* AI answers appear as if being written */
+.ai-reveal { animation: aiReveal .6s var(--ease-out) both; }
+@keyframes aiReveal { from { opacity: 0; filter: blur(6px); transform: translateY(6px); clip-path: inset(0 0 60% 0 round 12px); } 60% { clip-path: inset(0 0 0 0 round 12px); } to { opacity: 1; filter: none; transform: none; clip-path: inset(0 0 0 0 round 12px); } }
+/* thinking orb */
+.ai-orb { position: relative; width: 22px; height: 22px; border-radius: 50%; flex: none; display: inline-block; vertical-align: middle;
+  background: radial-gradient(circle at 30% 30%, #fff 0 12%, #a78bfa 30%, var(--tq-blue) 70%); animation: orbPulse 1.6s ease-in-out infinite; }
+.ai-orb::before, .ai-orb::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(124,58,237,.35); animation: orbRing 1.6s ease-out infinite; }
+.ai-orb::after { animation-delay: .5s; }
+@keyframes orbPulse { 50% { transform: scale(1.12); filter: hue-rotate(25deg); } }
+@keyframes orbRing { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+/* sparkles drifting over AI headers */
+.ai-sparkles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ai-sparkles i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 10px 2px rgba(255,255,255,.6); opacity: 0; animation: sparkle 4.5s ease-in-out infinite; }
+.ai-sparkles i:nth-child(1) { left: 12%; top: 30%; } .ai-sparkles i:nth-child(2) { left: 78%; top: 18%; animation-delay: .9s; width: 4px; height: 4px; }
+.ai-sparkles i:nth-child(3) { left: 55%; top: 62%; animation-delay: 1.8s; } .ai-sparkles i:nth-child(4) { left: 88%; top: 70%; animation-delay: 2.7s; width: 5px; height: 5px; }
+.ai-sparkles i:nth-child(5) { left: 30%; top: 75%; animation-delay: 3.4s; width: 4px; height: 4px; }
+@keyframes sparkle { 0% { opacity: 0; transform: translateY(8px) scale(.4); } 25% { opacity: 1; } 70% { opacity: .8; } 100% { opacity: 0; transform: translateY(-26px) scale(1.1); } }
+/* shimmering text for "AI is thinking" lines */
+.ai-shine { background: linear-gradient(90deg, #64748b 0%, #64748b 35%, #a78bfa 50%, #64748b 65%, #64748b 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: aiShine 1.8s linear infinite; }
+@keyframes aiShine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+/* ---- charts draw themselves ---- */
+.tq-grow { transform-origin: left center; animation: tqGrow .9s var(--ease-out) both; }
+@keyframes tqGrow { from { transform: scaleX(0); } }
+.tq-draw { stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: tqDraw 1.4s var(--ease-out) .15s forwards; }
+@keyframes tqDraw { to { stroke-dashoffset: 0; } }
+.tq-ring { animation: tqRing 1.2s var(--ease-out) both; }
+@keyframes tqRing { from { stroke-dasharray: 0 100; } }
+
+/* celebration burst (quiz result, signature saved) */
+.tq-burst { position: relative; }
+.tq-burst::after { content: '✨'; position: absolute; top: -6px; right: 10px; font-size: 22px; animation: burst 1.2s var(--ease-spring) both; }
+@keyframes burst { 0% { transform: scale(0) rotate(-30deg); opacity: 0; } 60% { transform: scale(1.3) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+  .tq-draw { stroke-dashoffset: 0; }
+}

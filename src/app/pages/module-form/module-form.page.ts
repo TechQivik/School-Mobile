@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -23,7 +23,7 @@ import { FamilyService } from '../../core/family.service';
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
         <ion-buttons slot="start"><ion-back-button [defaultHref]="'/m/' + mod?.key" text="" /></ion-buttons>
-        <ion-title>{{ editId ? 'Edit' : 'New' }} {{ one }}</ion-title>
+        <ion-title>{{ editId ? 'Edit' : 'New' }} {{ oneNow() }}</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -31,7 +31,7 @@ import { FamilyService } from '../../core/family.service';
         <form class="tq-page" (ngSubmit)="save()">
           <div class="intro">
             <div class="ico"><ion-icon [name]="mod.icon" /></div>
-            <div><h2>{{ editId ? 'Edit' : 'Add' }} {{ one }}</h2><p>{{ loadingItem() ? 'Loading…' : (mod.intro && !editId ? mod.intro + ' ' : '') + 'Fields marked * are required.' }}</p></div>
+            <div><h2>{{ editId ? 'Edit' : 'Add' }} {{ oneNow() }}</h2><p>{{ loadingItem() ? 'Loading…' : (mod.intro && !editId ? mod.intro + ' ' : '') + 'Fields marked * are required.' }}</p></div>
           </div>
           <div class="tq-card tq-pad">
           @if (isAdmin && !editId && branches().length > 1) {
@@ -245,6 +245,43 @@ import { FamilyService } from '../../core/family.service';
                   <label class="pickfile"><input type="file" accept="application/pdf,image/jpeg,image/png" (change)="addCert($event)" hidden /><ion-icon name="add-outline" /> Add certificate (PDF, JPG or PNG, up to 4 MB)</label>
                 </div>
               }
+              @case ('chips') {
+                <div class="grp">
+                  <div class="gl">{{ f.label }}{{ f.required ? ' *' : '' }}</div>
+                  <div class="chipset" role="group" [attr.aria-label]="f.label">
+                    @for (o of f.options; track o) {
+                      <button type="button" class="chipbtn" [class.on]="(model[f.key] || []).includes(o)" [attr.aria-pressed]="(model[f.key] || []).includes(o)" (click)="toggleChip(f, o)">{{ f.labels?.[o] || o }}</button>
+                    }
+                  </div>
+                </div>
+              }
+              @case ('datetime') {
+                <ion-input class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="stacked" type="datetime-local"
+                  [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" />
+              }
+              @case ('password') {
+                <div class="pwrow">
+                  <ion-input class="tq-input grow" fill="outline" [label]="f.label + (f.required && !editId ? ' *' : '')" labelPlacement="stacked" [type]="showPw() ? 'text' : 'password'"
+                    autocomplete="new-password" [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key" />
+                  <button type="button" class="link" (click)="showPw.set(!showPw())">{{ showPw() ? 'Hide' : 'Show' }}</button>
+                  <button type="button" class="link" (click)="genPassword(f)">Generate</button>
+                </div>
+              }
+              @case ('photo') {
+                <div class="photo">
+                  <div class="ph" [class.has]="!!model[f.key]">
+                    @if (model[f.key]) { <img [src]="model[f.key]" [alt]="f.label" /> } @else { <ion-icon name="person-outline" /> }
+                  </div>
+                  <div class="pa">
+                    <div class="gl">{{ f.label }}</div>
+                    <div class="pb">
+                      <label class="link"><input type="file" accept="image/png,image/jpeg" (change)="pickPhoto(f, $event)" hidden />{{ model[f.key] ? 'Change photo' : 'Add photo' }}</label>
+                      @if (model[f.key]) { <button type="button" class="link red" (click)="model[f.key] = ''; changed(f)">Remove</button> }
+                    </div>
+                    <small class="muted">PNG or JPG. Made smaller automatically.</small>
+                  </div>
+                </div>
+              }
               @case ('select') {
                 <ion-select class="tq-input" fill="outline" [label]="f.label + (f.required ? ' *' : '')" labelPlacement="floating" interface="action-sheet"
                   [(ngModel)]="model[f.key]" (ngModelChange)="changed(f)" [name]="f.key">
@@ -288,6 +325,13 @@ import { FamilyService } from '../../core/family.service';
     </ion-content>
   `,
   styles: `
+    .chipset { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chipbtn { min-width: 52px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--tq-border); background: #fff; font: inherit; font-weight: 650; font-size: 14px; color: #334155; transition: all .18s ease; }
+    .chipbtn.on { background: var(--tq-blue); border-color: transparent; color: #fff; box-shadow: 0 6px 14px rgba(20,71,230,.22); transform: translateY(-1px); }
+    .pwrow { display: flex; align-items: flex-end; gap: 10px; } .pwrow .grow { flex: 1; } .pwrow .link { padding-bottom: 14px; }
+    .photo { display: flex; align-items: center; gap: 14px; padding: 4px 0; }
+    .ph { width: 76px; height: 76px; flex: none; border-radius: 50%; background: #eef2f7; display: grid; place-items: center; font-size: 30px; color: #94a3b8; overflow: hidden; border: 3px solid #fff; box-shadow: 0 4px 14px rgba(15,23,42,.1); }
+    .ph img { width: 100%; height: 100%; object-fit: cover; } .pa { display: grid; gap: 4px; } .pb { display: flex; gap: 14px; }
     .intro { display: flex; gap: 12px; align-items: center; margin: 4px 2px 14px; }
     .intro .ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #eef3ff; color: var(--tq-blue); }
     .intro h2 { margin: 0; font-size: 18px; font-weight: 750; letter-spacing: -0.3px; }
@@ -353,6 +397,9 @@ export class ModuleFormPage {
   protected branchId = this.auth.user()?.branchId || '';
   protected busy = signal(false);
   protected one = singular(this.mod);
+  /** Staff: "teacher" or "office staff" depending on the category chosen. */
+  protected oneNow() { return this.mod?.key === 'teachers' ? (this.model['staffCategory'] === 'OFFICE_STAFF' ? 'office staff' : 'teacher') : this.one; }
+  private cdr = inject(ChangeDetectorRef);
   protected family = inject(FamilyService);
   /** Parents applying for leave pick their child; the applicant fields are filled in for them. */
   protected parentLeave = this.mod?.key === 'leaves' && this.auth.user()?.role === 'PARENT';
@@ -467,6 +514,31 @@ export class ModuleFormPage {
   protected pickedNames(key: string) {
     return (this.model[key] || []).map((id: string) => this.pickLabels.get(String(id)) || this.namesSvc.names()[String(id)] || '…').join(', ');
   }
+  // ---- chips (e.g. weekdays), password, profile photo
+  protected showPw = signal(false);
+  toggleChip(f: Field, o: string) {
+    const cur: string[] = this.model[f.key] || [];
+    const next = cur.includes(o) ? cur.filter((x) => x !== o) : (f.options || []).filter((x) => x === o || cur.includes(x));
+    this.model = { ...this.model, [f.key]: next };
+    this.changed(f);
+  }
+  genPassword(f: Field) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    const rnd = new Uint32Array(12); crypto.getRandomValues(rnd);
+    const pw = Array.from(rnd, (n) => chars[n % chars.length]).join('') + '@' + (10 + (rnd[0] % 89));
+    this.model = { ...this.model, [f.key]: pw }; this.showPw.set(true); this.changed(f);
+  }
+  async pickPhoto(f: Field, ev: Event) {
+    const input = ev.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpe?g)$/.test(file.type)) return this.ui.toast('Choose a PNG or JPG photo.', 'danger');
+    try {
+      this.model = { ...this.model, [f.key]: await squarePhoto(file) };
+      this.changed(f);
+      this.cdr.markForCheck();
+    } catch { this.ui.toast('Could not read this photo. Try another one.', 'danger'); }
+  }
+
   toggleInvoiceClass(id: string) {
     const cur: string[] = (this.model['classIds'] || []).map(String);
     const next = cur.includes(String(id)) ? cur.filter((x) => x !== String(id)) : [...cur, String(id)];
@@ -565,8 +637,9 @@ export class ModuleFormPage {
     for (const src of sources) {
       const q = { limit: 100, ...(REF_SOURCES[src].query || {}) };
       const cached = this.api.peek(REF_SOURCES[src].path, q);
-      if (cached) this.refs.update((r) => ({ ...r, [src]: cached.data.items }));
-      this.api.get(REF_SOURCES[src].path, q).then((r) => this.refs.update((x) => ({ ...x, [src]: r.data.items || [] }))).catch(() => this.refs.update((x) => ({ ...x, [src]: x[src] || [] })));
+      const keep = (items: any[]) => (REF_SOURCES[src].filter ? (items || []).filter(REF_SOURCES[src].filter!) : items || []);
+      if (cached) this.refs.update((r) => ({ ...r, [src]: keep(cached.data.items) }));
+      this.api.get(REF_SOURCES[src].path, q).then((r) => this.refs.update((x) => ({ ...x, [src]: keep(r.data.items) }))).catch(() => this.refs.update((x) => ({ ...x, [src]: x[src] || [] })));
     }
     if (this.parentLeave) {
       this.family.load().then((kids) => {
@@ -580,7 +653,9 @@ export class ModuleFormPage {
       }).catch(() => {});
     }
     for (const f of this.fields) if (f.type === 'checkbox') this.model[f.key] = false;
-    for (const f of this.fields) if (f.type === 'lines' || f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'invoiceStudents') this.model[f.key] = [];
+    for (const f of this.fields) if (f.type === 'lines' || f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'invoiceStudents' || f.type === 'chips') this.model[f.key] = [];
+    if (this.mod?.key === 'extra-sessions') Object.assign(this.model, { category: 'ACADEMIC', status: 'ACTIVE' });
+    if (this.mod?.key === 'visitors') this.model['status'] = 'EXPECTED';
     if (this.mod?.key === 'groups') this.model['isActive'] = true;
     if (this.mod?.key === 'transport') this.model['billingType'] = 'MONTHLY';
     if (this.editId) this.loadItem();
@@ -588,6 +663,7 @@ export class ModuleFormPage {
       // Prefill from the link (e.g. AI teacher tools → "Post as notice"): only known text fields.
       const qp = this.route.snapshot.queryParamMap;
       for (const f of this.fields) if (qp.has(f.key) && ['text', 'textarea'].includes(f.type as string)) this.model[f.key] = String(qp.get(f.key) || '').slice(0, 3000);
+      for (const f of this.fields) if (qp.has(f.key) && f.type === 'select' && f.options?.includes(String(qp.get(f.key)))) this.model[f.key] = String(qp.get(f.key));
       this.model = { ...this.model };
     }
   }
@@ -604,7 +680,13 @@ export class ModuleFormPage {
         : f.type === 'time' ? normalizeTime(v) || '' : f.type === 'ref' && typeof v === 'object' ? v._id : v);
       for (const f of this.fields) {
         if (f.type === 'lines') this.model[f.key] = (it[f.key] || []).map((row: any) => Object.fromEntries((f.sub || []).map((c) => [c.key, val(c, row[c.key])])));
-        else if (f.type === 'multiref' || f.type === 'studentsMulti') this.model[f.key] = (it[f.key] || []).map(String);
+        else if (f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'chips') this.model[f.key] = (it[f.key] || []).map(String);
+        else if (f.type === 'invoiceStudents') {
+          this.model['classIds'] = (it['classIds'] || []).map(String);
+          this.model[f.key] = (it[f.key] || []).map(String);
+          if (this.model['classIds'].length) this.loadPickStudents(this.model['classIds']);
+        }
+        else if (f.type === 'datetime') this.model[f.key] = toLocalInput(it[f.key]);
         else if (f.type === 'classStudent' || f.type === 'certs' || f.type === 'teacherAuto') continue;
         else this.model[f.key] = val(f, it[f.key]);
       }
@@ -642,6 +724,8 @@ export class ModuleFormPage {
   /** A field changed: clear its message, and for students refresh the class's roll numbers. */
   changed(f: Field) {
     this.clearErr(f.key);
+    const extra = this.mod?.compute?.(this.model);
+    if (extra) { this.model = { ...this.model, ...extra }; Object.keys(extra).forEach((k) => this.clearErr(k)); }
     if (this.mod?.key === 'homework' && (f.key === 'classId' || f.key === 'subjectId')) {
       const sub = (this.refs()['subjects'] || []).find((x: any) => String(x._id) === String(this.model['subjectId']));
       if (f.key === 'classId' && sub?.classId && String(sub.classId) !== String(this.model['classId'])) this.model = { ...this.model, subjectId: '' };
@@ -685,6 +769,14 @@ export class ModuleFormPage {
     for (const f of this.fields) {
       if (!this.visible(f)) continue;
       if (f.type === 'certs') continue;
+      if (f.type === 'chips') { if (f.required && !(this.model[f.key] || []).length) errs[f.key] = `Choose at least one: ${f.label.toLowerCase()}.`; continue; }
+      if (f.type === 'photo') continue;
+      if (f.type === 'password') {
+        const v = String(this.model[f.key] || '');
+        if (f.required && !this.editId && !v) errs[f.key] = 'Enter a password.';
+        else if (v && v.length < 10) errs[f.key] = 'Password must be at least 10 characters.';
+        continue;
+      }
       if (f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'invoiceStudents') {
         if (f.required && !(this.model[f.key] || []).length) errs[f.key] = f.type === 'invoiceStudents' ? 'Tick at least one class and one student.' : f.type === 'studentsMulti' ? 'Select at least one student.' : `Choose at least one ${f.ref === 'classes' ? 'class' : 'item'}.`;
         continue;
@@ -766,7 +858,10 @@ export class ModuleFormPage {
         else if (!this.editId) Object.assign(body, { applicantType: this.model['applicantType'], applicantId: v });
         continue;
       }
-      if (f.type === 'multiref' || f.type === 'studentsMulti') { body[f.key] = (v || []).map(String); continue; }
+      if (f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'chips') { body[f.key] = (v || []).map(String); continue; }
+      if (f.type === 'datetime') { if (v) body[f.key] = new Date(v).toISOString(); else if (this.editId) body[f.key] = null; continue; }
+      if (f.type === 'password') { if (v) body[f.key] = v; continue; }
+      if (f.type === 'photo') { body[f.key] = v || ''; continue; }
       if (f.type === 'invoiceStudents') { Object.assign(body, { classIds: this.model['classIds'] || [], studentIds: v || [] }); continue; }
       if (f.type === 'classStudent') { if (!this.editId) Object.assign(body, { classId: this.model['classId'], studentId: this.model['studentId'] }); continue; }
       if (f.type === 'teacherAuto') { body[f.key] = this.autoTeacher().id; continue; }
@@ -808,4 +903,33 @@ export class ModuleFormPage {
       this.busy.set(false);
     }
   }
+}
+
+/** "2026-12-19T09:30" for a datetime-local box, from a saved ISO date (in the phone's time zone). */
+function toLocalInput(v: any): string {
+  if (!v) return '';
+  const d = new Date(v); if (isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Crop to a centred square, 320×320 JPEG (well under the 200 KB limit). */
+function squarePhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height), size = Math.min(320, side);
+      const c = document.createElement('canvas'); c.width = size; c.height = size;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+      g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      let q = 0.85, out = c.toDataURL('image/jpeg', q);
+      while (out.length * 0.75 > 190 * 1024 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
 }

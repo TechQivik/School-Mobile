@@ -255,9 +255,11 @@ export const SCHOOL_MODULES: SchoolModule[] = [
       lines('components', 'Fee components', [req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), f('dueDate', 'Due date', 'date')])],
     actions: ['generate'] },
   { key: 'events', title: 'Events & holidays', icon: 'sparkles-outline', path: 'events', moduleKey: 'EVENTS', readRoles: ALL, writeRoles: ADMIN,
-    titleField: 'name', subtitleFields: ['date', 'description'],
-    // A name with "Holiday" or "Vacation" shows as a holiday on the parents' calendar (e.g. "Pongal holiday").
-    fields: [{ ...req('name', 'Event / holiday name'), hint: 'For a holiday, put the word "Holiday" in the name, e.g. "Pongal holiday".' }, req('date', 'Date', 'date'), f('description', 'Description', 'textarea')] },
+    titleField: 'name', subtitleFields: ['type', 'date', 'endDate', 'description'], badgeField: 'type',
+    // Holidays show on the parents' calendar and attendance (e.g. Term II holidays 24 Dec – 4 Jan).
+    // Older events without a type still count as holidays when the name says "holiday" / "vacation".
+    fields: [req('name', 'Event / holiday name'), pick('type', 'Type', [['EVENT', 'Event'], ['HOLIDAY', 'Holiday']], true), req('date', 'Date (from)', 'date'),
+      R(f('endDate', 'To date (for several days)', 'date'), ['notBefore:date']), f('description', 'Description', 'textarea')] },
   { key: 'meetings', title: 'Online meetings', icon: 'videocam-outline', path: 'meetings', moduleKey: 'MEETINGS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['scheduledAt', 'audience', 'link'],
     // the form has a date and a time; they are joined into one date-time for the server (and split again when editing)

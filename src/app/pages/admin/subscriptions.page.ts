@@ -28,7 +28,7 @@ import { chipClass, initials, tint } from '../../core/format';
         </div>
         @if (status() === 'ONLINE') {
           <section class="tq-card onl fx-up"><b>{{ online()?.online ? 'Razorpay ' + (online()?.mode === 'LIVE' ? 'live' : 'test') + ' mode' : 'Online plan payment is off' }}</b>
-            <small>{{ online()?.online ? '₹' + onlineTotal().toLocaleString('en-IN') + ' received from ' + (online()?.items?.length || 0) + ' payment(s)' : 'Add the RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET secrets in Cloudflare.' }}</small></section>
+            <small>{{ online()?.online ? '₹' + onlineTotal().toLocaleString('en-IN') + ' received from ' + (online()?.items?.length || 0) + ' payment(s)' : 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the server settings (Hostinger → Environment variables).' }}</small></section>
           @for (p of online()?.items || []; track p._id) {
             <div class="tq-card row">
               <div class="tq-avatar" [style.background]="tone(p.school || 'S').bg" [style.color]="tone(p.school || 'S').fg">{{ ini(p.school) }}</div>

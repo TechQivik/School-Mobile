@@ -260,7 +260,7 @@ export class ChildAttendancePage implements AfterViewInit {
     if (cached) this.d.set(cached.data);
     try { this.d.set((await this.api.get('/school/my-attendance', q)).data); }
     catch (e: any) {
-      this.err.set(e?.status === 404 && !/student|child/i.test(e.message || '') ? 'Month-wise attendance will appear here once your school updates its server. Please check again later.' : e.message || 'Could not load attendance.');
+      this.err.set(e?.status === 404 && /route not found/i.test(e.message || '') ? 'Month-wise attendance will appear here once your school updates its server. Please check again later.' : e.message || 'Could not load attendance.');
     }
     finally {
       this.loading.set(false);

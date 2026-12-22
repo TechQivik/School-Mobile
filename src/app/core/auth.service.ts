@@ -14,6 +14,8 @@ export interface User {
   role: Role;
   schoolId?: string | null;
   branchId?: string | null;
+  /** School plan has run out: a School Admin can only open Plan & billing. */
+  subscriptionExpired?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -52,6 +54,7 @@ export class AuthService {
   constructor() {
     this.api.onUnauthorized = () => this.clear(true);
     this.api.onBlocked = (m) => this.blocked(m);
+    this.api.onExpired = () => this.expired();
   }
 
   /** Restores the session saved on the device (runs once at startup). */
@@ -165,6 +168,27 @@ export class AuthService {
     }
   }
 
+  /** Plan ran out while the app was open / after a fast start with old saved data. */
+  private expiring = false;
+  private async expired() {
+    if (this.expiring) return;
+    this.expiring = true;
+    try {
+      const r = await this.api.get('/auth/me');
+      this.user.set(r.data.user);
+      if (r.data.user.subscriptionExpired) await this.nav.navigateRoot('/billing', { animated: false });
+    } catch { /* blocked users are signed out by onBlocked */ } finally { this.expiring = false; }
+  }
+
+  /** After paying for the plan: read the user and the school's modules again. */
+  async renewed(): Promise<void> {
+    try {
+      const r = await this.api.get('/auth/me');
+      this.user.set(r.data.user);
+      await this.loadModules();
+    } catch { /* next start will fix it */ }
+  }
+
   async logout(): Promise<void> {
     for (const hook of this.beforeSignOut) await hook().catch(() => {});
     try {
@@ -204,6 +228,7 @@ export class AuthService {
   }
 
   homeUrl(): string {
+    if (this.user()?.subscriptionExpired) return '/billing';
     return this.isSuperAdmin() ? '/admin' : '/home';
   }
 }

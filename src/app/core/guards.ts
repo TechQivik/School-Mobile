@@ -24,7 +24,17 @@ export const schoolGuard: CanActivateFn = async () => {
   const router = inject(Router);
   const user = await auth.restore();
   if (!user) return router.parseUrl('/login');
+  if (auth.user()?.subscriptionExpired) return router.parseUrl('/billing'); // plan over: only Plan & billing
   return user.role !== 'SUPER_ADMIN' ? true : router.parseUrl('/admin');
+};
+
+/** Plan & billing: the School Admin, also when the plan has expired. */
+export const billingGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = await auth.restore();
+  if (!user) return router.parseUrl('/login');
+  return user.role === 'SCHOOL_ADMIN' ? true : router.parseUrl(auth.homeUrl());
 };
 
 export const guestGuard: CanActivateFn = async () => {
@@ -39,6 +49,7 @@ export const schoolAdminGuard: CanActivateFn = async () => {
   const router = inject(Router);
   const user = await auth.restore();
   if (!user) return router.parseUrl('/login');
+  if (auth.user()?.subscriptionExpired) return router.parseUrl('/billing');
   return user.role === 'SCHOOL_ADMIN' ? true : router.parseUrl(auth.homeUrl());
 };
 

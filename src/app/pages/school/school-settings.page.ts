@@ -1,3 +1,6 @@
+import { ONLINE_PAYMENTS } from '../../core/features';
+import { PaymentSettingsComponent } from '../payments/payment-settings.component';
+import { LeaveSettingsComponent } from './leave-settings.component';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonHeader, IonMenuButton, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
@@ -10,7 +13,7 @@ import { SimpleField, SimpleFormComponent } from '../shared/simple-form.componen
 @Component({
   selector: 'app-school-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonButton, IonSpinner, SimpleFormComponent],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonButton, IonSpinner, SimpleFormComponent, PaymentSettingsComponent, LeaveSettingsComponent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar"><ion-buttons slot="start"><ion-menu-button /></ion-buttons><ion-title>School settings</ion-title></ion-toolbar>
@@ -31,6 +34,8 @@ import { SimpleField, SimpleFormComponent } from '../shared/simple-form.componen
           <ion-button expand="block" class="tq-btn tq-btn-gradient save" (click)="save()" [disabled]="busy()">
             @if (busy()) { <ion-spinner name="crescent" /> } @else { Save changes }
           </ion-button>
+          @if (auth.modules().has('LEAVE')) { <app-leave-settings /> }
+          @if (payments && auth.modules().has('FEES')) { <app-payment-settings /> }
         }
       </div>
     </ion-content>
@@ -46,6 +51,7 @@ export class SchoolSettingsPage {
   private api = inject(ApiService);
   private ui = inject(UiService);
   protected auth = inject(AuthService);
+  protected payments = ONLINE_PAYMENTS;
   protected fmt = formatValue;
   protected loaded = signal(false);
   protected busy = signal(false);

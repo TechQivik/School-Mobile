@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { aiGuard, authGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, superAdminGuard } from './core/guards';
+import { billingGuard, aiGuard, authGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, superAdminGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
@@ -9,6 +9,13 @@ export const routes: Routes = [
   // Parents & students: colourful home, Ask Qivi (AI) and Play & Learn
   { path: 'home', canMatch: [familyMatch], canActivate: [schoolGuard], loadComponent: () => import('./pages/family/family-home.page').then((m) => m.FamilyHomePage) },
   { path: 'ai', canActivate: [aiGuard], loadComponent: () => import('./pages/family/ai-chat.page').then((m) => m.AiChatPage) },
+  // Parent / student School Hub screens
+  { path: 'child/attendance', canActivate: [schoolGuard], loadComponent: () => import('./pages/child/child-attendance.page').then((m) => m.ChildAttendancePage) },
+  { path: 'child/fees', canActivate: [schoolGuard], loadComponent: () => import('./pages/child/child-fees.page').then((m) => m.ChildFeesPage) },
+  { path: 'child/exams', canActivate: [schoolGuard], loadComponent: () => import('./pages/child/child-exams.page').then((m) => m.ChildExamsPage) },
+  { path: 'child/timetable', canActivate: [schoolGuard], loadComponent: () => import('./pages/child/child-timetable.page').then((m) => m.ChildTimetablePage) },
+  { path: 'child/homework', canActivate: [schoolGuard], loadComponent: () => import('./pages/child/child-homework.page').then((m) => m.ChildHomeworkPage) },
+  { path: 'calendar', canActivate: [schoolGuard], loadComponent: () => import('./pages/child/calendar.page').then((m) => m.CalendarPage) },
   { path: 'learn', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/learn.page').then((m) => m.LearnPage) },
   { path: 'learn/math', canActivate: [schoolGuard], loadComponent: () => import('./pages/family/games/math.page').then((m) => m.MathPage) },
   { path: 'learn/quiz', canActivate: [aiGuard], loadComponent: () => import('./pages/family/games/quiz.page').then((m) => m.QuizPage) },
@@ -51,6 +58,8 @@ export const routes: Routes = [
 
   // School Admin: settings, reports, branches, teacher permissions
   { path: 'school-settings', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/school-settings.page').then((m) => m.SchoolSettingsPage) },
+  { path: 'billing', canActivate: [billingGuard], loadComponent: () => import('./pages/payments/billing.page').then((m) => m.BillingPage) },
+  { path: 'online-payments', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/payments/online-payments.page').then((m) => m.OnlinePaymentsPage) },
   { path: 'promotion', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/promotion.page').then((m) => m.PromotionPage) },
   { path: 'reports', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/reports.page').then((m) => m.SchoolReportsPage) },
   { path: 'branches', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/school/branches.page').then((m) => m.BranchesPage) },

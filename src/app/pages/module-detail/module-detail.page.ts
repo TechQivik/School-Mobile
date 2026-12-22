@@ -1,3 +1,4 @@
+import { OnlinePayService } from '../../core/online-pay.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -167,6 +168,7 @@ export class ModuleDetailPage {
   protected canTranslate = computed(() => this.ai.enabled() && !!this.item() && ['notifications', 'homework', 'daily-activities', 'events'].includes(this.mod?.key || ''));
   private auth = inject(AuthService);
   private ui = inject(UiService);
+  private onlinePay = inject(OnlinePayService);
   private nav = inject(NavController);
   private route = inject(ActivatedRoute);
   private sheet = inject(ActionSheetController);
@@ -181,8 +183,9 @@ export class ModuleDetailPage {
 
   private role = computed(() => this.auth.user()?.role);
   private perms = computed(() => this.auth.permissions());
-  protected canDelete = computed(() => !!this.item() && can(this.role(), this.perms(), this.mod, 'delete'));
-  protected canEdit = computed(() => !!this.item() && !!(this.mod?.editFields?.length || this.mod?.fields.length) && can(this.role(), this.perms(), this.mod, 'edit')
+  private ownerOk = computed(() => this.role() === 'SCHOOL_ADMIN' || !this.mod?.ownerEdit || this.mod.ownerEdit(this.item(), this.role()!));
+  protected canDelete = computed(() => !!this.item() && can(this.role(), this.perms(), this.mod, 'delete') && this.ownerOk());
+  protected canEdit = computed(() => !!this.item() && !!(this.mod?.editFields?.length || this.mod?.fields.length) && can(this.role(), this.perms(), this.mod, 'edit') && this.ownerOk()
     && !(this.mod?.key === 'exams' && this.item()?.published));
   protected acting = signal(false);
   /** Names for linked records (class, student, subject, teacher, academic year) instead of raw IDs. */
@@ -206,8 +209,10 @@ export class ModuleDetailPage {
     if (!it || !m) return out;
     const has = (a: RecordAction) => m.actions?.includes(a);
     const perms = this.auth.permissions(), staff = admin || this.role() === 'TEACHER';
+    const family = this.role() === 'PARENT' || this.role() === 'STUDENT';
+    if (has('pay-online') && family && this.payOn() && it.status !== 'PAID' && this.balance(it) > 0) out.push({ key: 'pay-online', label: 'Pay online (UPI / card)', icon: 'card-outline', primary: true });
     if (has('pdf')) out.push({ key: 'pdf', label: 'Download invoice (PDF)', icon: 'download-outline' });
-    if (has('report-payment') && this.role() === 'PARENT' && it.status !== 'PAID') out.push({ key: 'report-payment', label: 'I have paid – tell the school', icon: 'checkmark-done-outline', primary: true });
+    if (has('report-payment') && this.role() === 'PARENT' && it.status !== 'PAID') out.push({ key: 'report-payment', label: this.payOn() ? 'Paid at school / bank? Tell the school' : 'I have paid – tell the school', icon: 'checkmark-done-outline', primary: !this.payOn() });
     if (has('cert-view') && staff) out.push({ key: 'cert-view', label: 'View certificate', icon: 'eye-outline', primary: true });
     if (has('cert-pdf') && staff) out.push({ key: 'cert-pdf', label: 'Download certificate (PDF)', icon: 'download-outline' });
     if (has('parent-login') && admin && !it.userId) out.push({ key: 'parent-login', label: 'Create login (username & password)', icon: 'key-outline', primary: true });
@@ -323,8 +328,12 @@ export class ModuleDetailPage {
     if (this.family.isFamily()) this.family.load();
   }
 
+  /** Online fee payment switched on for this school (parents / students see "Pay online"). */
+  protected payOn = signal(false);
+  protected balance = (it: any) => Math.max(0, Math.round(((it?.amount || 0) - (it?.discount || 0) - (it?.paid || 0)) * 100) / 100);
   async load() {
     if (!this.mod) return this.error.set('Unknown module.');
+    if (this.mod.key === 'fee-invoices' && ['PARENT', 'STUDENT'].includes(this.role() || '')) this.onlinePay.feesAvailable().then((a) => this.payOn.set(a.on));
     try {
       const r = await this.api.get(`/school/${this.mod.path}/${this.id}`);
       this.item.set(r.data.item);
@@ -446,6 +455,19 @@ export class ModuleDetailPage {
       return;
     }
     let req: Promise<any> | null = null;
+    if (key === 'pay-online') {
+      const bal = this.balance(it);
+      const v = await this.ui.form('Pay online', [{ name: 'amount', label: 'Amount to pay (₹) *', type: 'number', value: bal }], 'Continue to pay',
+        `Balance due: ₹${bal.toLocaleString('en-IN')}. You can pay all of it or a part. Razorpay opens in your browser – UPI, card or net banking.`);
+      if (!v) return;
+      const amount = Number(v['amount']);
+      if (!(amount >= 1) || amount > bal) return this.ui.toast(`Enter an amount from ₹1 to ₹${bal.toLocaleString('en-IN')}.`, 'danger');
+      this.acting.set(true);
+      try {
+        await this.onlinePay.payFee(this.id!, amount, `${it.title || 'Fee invoice'}`, () => this.load());
+      } catch (e) { this.ui.error(e); } finally { this.acting.set(false); }
+      return;
+    }
     if (key === 'route-invoices') {
       const term = it.billingType === 'TERM';
       let body: any = { billingType: it.billingType || 'MONTHLY' };

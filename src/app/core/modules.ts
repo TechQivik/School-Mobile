@@ -39,7 +39,7 @@ export type PermAction = 'view' | 'create' | 'edit' | 'delete';
 /** Extra buttons on a record (approve leave, record payment …), handled by the details screen. */
 export type RecordAction = 'decide-leave' | 'enroll' | 'publish' | 'generate' | 'pay' | 'pdf' | 'marks' | 'results'
   | 'cert-view' | 'cert-pdf' | 'route-students' | 'route-invoices' | 'review-payments' | 'report-payment' | 'parent-login' | 'class-students'
-  | 'visitor-in' | 'visitor-out' | 'gate-decide' | 'maint-progress' | 'maint-history';
+  | 'visitor-in' | 'visitor-out' | 'gate-decide' | 'maint-progress' | 'maint-history' | 'pay-online';
 export interface SchoolModule {
   key: string;
   title: string;
@@ -50,6 +50,10 @@ export interface SchoolModule {
   writeRoles: Role[];
   /** Who may edit (defaults to writeRoles). */
   editRoles?: Role[];
+  /** Who may delete (defaults to the School Admin). */
+  deleteRoles?: Role[];
+  /** Extra check per record for edit / delete by non-admins (e.g. only pending leave requests). */
+  ownerEdit?: (item: any, role: Role) => boolean;
   /** Hide the + button (records are created by a server action instead). */
   noCreate?: boolean;
   /** Fields shown when editing, if different from the add form. */
@@ -200,13 +204,26 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'daily-activities', title: 'Daily activities', icon: 'color-palette-outline', path: 'daily-activities', moduleKey: 'DAILY_ACTIVITIES', readRoles: ALL, writeRoles: STAFF,
     titleField: 'title', subtitleFields: ['classId', 'notes', 'date'],
     fields: [ref('classId', 'Class', 'classes', true), req('title', 'Title'), f('date', 'Date', 'date'), f('notes', 'Notes', 'textarea')] },
-  { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ['SCHOOL_ADMIN', 'TEACHER', 'PARENT'], writeRoles: ['TEACHER', 'PARENT'], editRoles: ADMIN, actions: ['decide-leave'],
-    titleField: 'applicantName', subtitleFields: ['leaveType', 'applicantType', 'fromDate', 'toDate', 'reason'], badgeField: 'status',
-    // Same rules as the server: Teacher – Leave / OD / Permission for themselves; Parent – leave for their child.
+  { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ALL, writeRoles: ['TEACHER', 'PARENT', 'STUDENT'],
+    editRoles: ALL, deleteRoles: ALL, actions: ['decide-leave'],
+    // Teachers edit / delete only their own pending request; parents and students only their child's (own) pending one. The server checks again.
+    ownerEdit: (it, role) => it.status === 'PENDING' && (role !== 'TEACHER' || it.applicantType === 'STAFF'),
+    titleField: 'applicantName', subtitleFields: ['leaveType', 'applicantType', 'fromDate', 'toDate', 'fromTime', 'toTime', 'durationHours', 'reason'], badgeField: 'status',
+    // Same rules as the server: Teacher – Leave / OD / Permission (a few hours, one day) for themselves; Parent / student – leave or OD for the child.
     // The School Admin approves every request; a teacher approves student leave for their own classes.
     fields: [{ key: 'applicantId', label: 'Leave for', type: 'applicant', required: true },
       when(pick('leaveType', 'Request type', [['LEAVE', 'Leave'], ['OD', 'On duty (OD)'], ['PERMISSION', 'Permission (a few hours)']], true), (v) => v['applicantType'] === 'STAFF'),
-      req('fromDate', 'From date', 'date'), R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), req('reason', 'Reason', 'textarea')] },
+      req('fromDate', 'From date', 'date'), when(R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), (v) => v['leaveType'] !== 'PERMISSION'),
+      when(R(req('fromTime', 'From time', 'time'), ['time']), (v) => v['leaveType'] === 'PERMISSION'),
+      when(R(req('toTime', 'To time', 'time'), ['time', 'after:fromTime']), (v) => v['leaveType'] === 'PERMISSION'),
+      req('reason', 'Reason', 'textarea')],
+    editFields: [when(pick('leaveType', 'Request type', [['LEAVE', 'Leave'], ['OD', 'On duty (OD)'], ['PERMISSION', 'Permission (a few hours)']], true), (v) => v['applicantType'] === 'STAFF'),
+      req('fromDate', 'From date', 'date'), when(R(req('toDate', 'To date', 'date'), ['notBefore:fromDate']), (v) => v['leaveType'] !== 'PERMISSION'),
+      when(R(req('fromTime', 'From time', 'time'), ['time']), (v) => v['leaveType'] === 'PERMISSION'),
+      when(R(req('toTime', 'To time', 'time'), ['time', 'after:fromTime']), (v) => v['leaveType'] === 'PERMISSION'),
+      req('reason', 'Reason', 'textarea')],
+    // Permission is for one day: the "to" date is the same day.
+    toBody: (b) => { if (b['leaveType'] === 'PERMISSION') b['toDate'] = b['fromDate']; else { delete b['fromTime']; delete b['toTime']; } return b; } },
   { key: 'timetable', title: 'Timetable', icon: 'time-outline', path: 'timetable', moduleKey: 'TIMETABLE', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'subjectId', subtitleFields: ['classId', 'day', 'period', 'startTime', 'endTime'],
     fields: [ref('classId', 'Class', 'classes', true), R(req('day', 'Day (1 = Monday … 7)', 'number'), ['day17']), R(req('period', 'Period', 'number'), ['period'], 'Each class can have only one subject per period.'), R(f('startTime', 'Start time', 'time'), ['time']), R(f('endTime', 'End time', 'time'), ['time', 'after:startTime']), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teaching-staff')] },
@@ -230,16 +247,17 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     intro: 'Tick the classes, then the students who should get this invoice.',
     fields: [{ key: 'studentIds', label: 'Classes and students', type: 'invoiceStudents', required: true }, req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), R(f('discount', 'Discount (₹)', 'number'), ['min0', 'lte:amount']), f('dueDate', 'Due date', 'date')],
     editFields: [req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), R(f('discount', 'Discount (₹)', 'number'), ['min0', 'lte:amount']), f('dueDate', 'Due date', 'date')],
-    actions: ['pdf', 'pay', 'review-payments', 'report-payment'] },
+    actions: ['pay-online', 'pdf', 'pay', 'review-payments', 'report-payment'] },
   { key: 'fee-structures', title: 'Fee structures', icon: 'layers-outline', path: 'fee-structures', moduleKey: 'FEES', readRoles: ADMIN, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['classIds', 'components'],
     toForm: (i) => ({ ...i, classIds: i.classIds?.length ? i.classIds : i.classId ? [i.classId] : [] }),
     fields: [req('name', 'Name (e.g. Class 5 – 2026-27)'), ref('academicYearId', 'Academic year', 'academic-years', true), { ...multi('classIds', 'Classes (all sections sharing these fees)', 'classes', true), hint: 'Classes must be from the chosen academic year.' },
       lines('components', 'Fee components', [req('title', 'Title'), R(req('amount', 'Amount (₹)', 'number'), ['pos']), f('dueDate', 'Due date', 'date')])],
     actions: ['generate'] },
-  { key: 'events', title: 'Events & gallery', icon: 'sparkles-outline', path: 'events', moduleKey: 'EVENTS', readRoles: ALL, writeRoles: ADMIN,
+  { key: 'events', title: 'Events & holidays', icon: 'sparkles-outline', path: 'events', moduleKey: 'EVENTS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['date', 'description'],
-    fields: [req('name', 'Event'), f('date', 'Date', 'date'), f('description', 'Description', 'textarea')] },
+    // A name with "Holiday" or "Vacation" shows as a holiday on the parents' calendar (e.g. "Pongal holiday").
+    fields: [{ ...req('name', 'Event / holiday name'), hint: 'For a holiday, put the word "Holiday" in the name, e.g. "Pongal holiday".' }, req('date', 'Date', 'date'), f('description', 'Description', 'textarea')] },
   { key: 'meetings', title: 'Online meetings', icon: 'videocam-outline', path: 'meetings', moduleKey: 'MEETINGS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['scheduledAt', 'audience', 'link'],
     // the form has a date and a time; they are joined into one date-time for the server (and split again when editing)
@@ -393,7 +411,7 @@ export const singular = (m?: SchoolModule) => (m ? ONE[m.key] || m.title.toLower
  */
 export function can(role: Role | undefined, perms: Record<string, string[]> | null, m: SchoolModule | undefined, action: PermAction): boolean {
   if (!role || !m) return false;
-  const roles = action === 'view' ? m.readRoles : action === 'create' ? m.writeRoles : action === 'edit' ? m.editRoles || m.writeRoles : (['SCHOOL_ADMIN'] as Role[]);
+  const roles = action === 'view' ? m.readRoles : action === 'create' ? m.writeRoles : action === 'edit' ? m.editRoles || m.writeRoles : m.deleteRoles || (['SCHOOL_ADMIN'] as Role[]);
   // Leave requests are made by teachers (for themselves) and parents only; the School Admin approves them.
   if (role === 'SCHOOL_ADMIN' && action === 'create' && m.key === 'leaves') return false;
   const builtIn = role === 'SCHOOL_ADMIN' || roles.includes(role);

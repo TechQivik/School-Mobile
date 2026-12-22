@@ -31,6 +31,7 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, IonIcon],
   template: `
+    @if (tabs().length) {
     <nav class="bar" aria-label="Main">
       @for (t of tabs(); track t.label) {
         @if (t.action) {
@@ -48,6 +49,7 @@ export function showTabs(url: string, loggedIn: boolean): boolean {
         }
       }
     </nav>
+    }
   `,
   styles: `
     :host { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; }
@@ -92,6 +94,7 @@ export class TabBarComponent {
 
   /** Main screens per role; a tab whose module is not in the plan is skipped. */
   protected tabs = computed<Tab[]>(() => {
+    if (this.auth.user()?.subscriptionExpired) return []; // plan over: only Plan & billing, no tabs
     const role = this.auth.user()?.role;
     const mods = this.auth.modules();
     const more: Tab = { label: 'More', icon: 'grid-outline', on: 'grid', action: 'more' };
@@ -111,9 +114,11 @@ export class TabBarComponent {
       list = [home, att || m('students', 'Students', 'people-outline', 'people'), add, chat || m('homework', 'Homework', 'book-outline', 'book') || m('notifications', 'Notices', 'notifications-outline', 'notifications'), more];
     } else {
       // parents & students
-      list = [home, chat || { label: 'Learn', url: '/learn', icon: 'game-controller-outline', on: 'game-controller' },
+      // Home · Fees · Ask Qivi · Chats (unread count) · Me – the other screens are in the School Hub on Home
+      const fees: Tab | null = mods.has('FEES') ? { label: 'Fees', url: '/child/fees', icon: 'wallet-outline', on: 'wallet', match: '/child/fees' } : null;
+      list = [home, fees || m('notifications', 'Notices', 'notifications-outline', 'notifications'),
         this.ai.enabled() ? { label: 'Ask Qivi', url: '/ai', icon: 'sparkles', on: 'sparkles', mid: true } : null,
-        m('notifications', 'Notices', 'notifications-outline', 'notifications'), { label: 'Me', url: '/profile', icon: 'person-circle-outline', on: 'person-circle' }];
+        chat || { label: 'Learn', url: '/learn', icon: 'game-controller-outline', on: 'game-controller' }, { label: 'Me', url: '/profile', icon: 'person-circle-outline', on: 'person-circle' }];
     }
     return list.filter((t): t is Tab => !!t);
   });

@@ -1,3 +1,4 @@
+import { ONLINE_PAYMENTS } from '../../core/features';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonRefresher, IonRefresherContent, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
@@ -23,7 +24,21 @@ import { chipClass, initials, tint } from '../../core/format';
           @for (f of filters; track f) {
             <button class="fx-chip" [class.on]="status() === f" (click)="setStatus(f)">{{ f === '' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase() }}{{ f && counts()[f] !== undefined ? ' · ' + counts()[f] : '' }}</button>
           }
+          @if (payments) { <button class="fx-chip" [class.on]="status() === 'ONLINE'" (click)="setStatus('ONLINE')"><ion-icon name="card-outline" /> Paid online</button> }
         </div>
+        @if (status() === 'ONLINE') {
+          <section class="tq-card onl fx-up"><b>{{ online()?.online ? 'Razorpay ' + (online()?.mode === 'LIVE' ? 'live' : 'test') + ' mode' : 'Online plan payment is off' }}</b>
+            <small>{{ online()?.online ? '₹' + onlineTotal().toLocaleString('en-IN') + ' received from ' + (online()?.items?.length || 0) + ' payment(s)' : 'Add the RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET secrets in Cloudflare.' }}</small></section>
+          @for (p of online()?.items || []; track p._id) {
+            <div class="tq-card row">
+              <div class="tq-avatar" [style.background]="tone(p.school || 'S').bg" [style.color]="tone(p.school || 'S').fg">{{ ini(p.school) }}</div>
+              <div class="grow"><div class="t">{{ p.school }}</div>
+                <div class="st"><b>{{ p.plan }}</b> · ₹{{ p.amount }} · {{ fmt(p.paidAt) }}{{ p.method ? ' · ' + p.method.toUpperCase() : '' }}</div>
+                <div class="st">{{ p.receiptNo }}{{ p.validTill ? ' · valid till ' + fmt(p.validTill) : '' }}</div></div>
+              <span class="tq-chip on">Paid</span>
+            </div>
+          } @empty { <div class="tq-card tq-empty">No plan has been paid online yet.</div> }
+        } @else {
         @for (s of items(); track s._id) {
           <button class="row tq-card" (click)="open(s)">
             <div class="tq-avatar" [style.background]="tone(s.schoolId?.name || 'S').bg" [style.color]="tone(s.schoolId?.name || 'S').fg">{{ ini(s.schoolId?.name) }}</div>
@@ -38,10 +53,12 @@ import { chipClass, initials, tint } from '../../core/format';
         } @empty {
           <div class="tq-card tq-empty"><div class="ico"><ion-icon name="card-outline" /></div><h3>No subscriptions yet</h3><p>Assign a plan from Schools → tap a school → Assign / renew plan.</p></div>
         }
+        }
       </div>
     </ion-content>
   `,
   styles: `
+    .onl { padding: 12px 14px; margin-bottom: 10px; display: grid; gap: 2px; } .onl small { color: #64748b; }
     .row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; text-align: left; font: inherit; color: var(--tq-text); }
     .filters { margin-bottom: 12px; }
     .why { color: #b45309; }
@@ -67,7 +84,14 @@ export class SubscriptionsPage {
     this.load();
   }
 
+  protected online = signal<any>(null);
+  protected payments = ONLINE_PAYMENTS;
+  protected onlineTotal = () => (this.online()?.items || []).reduce((a: number, p: any) => a + Number(p.amount || 0), 0);
   async load() {
+    if (this.status() === 'ONLINE') {
+      try { this.online.set((await this.api.get('/subscriptions/online-payments')).data); } catch (e) { this.ui.error(e); }
+      return;
+    }
     try {
       const r = (await this.api.get('/subscriptions', { status: this.status() })).data;
       this.items.set(r.items);

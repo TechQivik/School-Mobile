@@ -1,3 +1,4 @@
+import { ChatBadgeService } from '../../core/chat-badge.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner } from '@ionic/angular';
@@ -63,6 +64,19 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
             <div class="unlinked"><ion-icon name="link-outline" /><div><b>Not linked yet</b><br />Ask the school office to link your login to your child to see homework, fees and more.</div></div>
           }
         </section>
+
+        <!-- School Hub: big colourful icons for everything about the child -->
+        @if (child()) {
+          <div class="fx-title">School Hub</div>
+          <nav class="hub" aria-label="School Hub">
+            @for (h of hub(); track h.label; let i = $index) {
+              <a class="hb" [routerLink]="h.url" [style.animation-delay]="i * 40 + 'ms'">
+                <span class="hc" [style.background]="h.bg"><ion-icon [name]="h.icon" />@if (h.badge) { <b class="hbadge">{{ h.badge > 99 ? '99+' : h.badge }}</b> }</span>
+                <span class="hl">{{ h.label }}</span>
+              </a>
+            }
+          </nav>
+        }
 
         <!-- Qivi AI: three simple icons -->
         @if (ai.enabled() && child()) {
@@ -137,16 +151,6 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
 
         @if (child()) { <app-family-dash /> }
 
-        <!-- quick actions -->
-        <div class="fx-title">Quick actions</div>
-        <div class="quick fx-up d2">
-          @for (q of quick(); track q.label) {
-            <a class="q" [routerLink]="q.url">
-              <span class="qi" [style.background]="q.bg"><ion-icon [name]="q.icon" /></span>
-              <span>{{ q.label }}</span>
-            </a>
-          }
-        </div>
 
         <!-- learn banner -->
         <a class="learn fx-up d3" routerLink="/learn">
@@ -174,6 +178,13 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
     </ion-content>
   `,
   styles: `
+    .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 8px; padding: 18px 6px 20px; margin-bottom: 14px; background: #fff; border-radius: 22px; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 10px 26px rgba(15,23,42,.06); }
+    .hb { display: grid; justify-items: center; gap: 8px; text-decoration: none; color: #0f172a; animation: hubIn .45s cubic-bezier(.34,1.56,.64,1) both; }
+    @keyframes hubIn { from { opacity: 0; transform: scale(.6) translateY(10px); } }
+    .hc { position: relative; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 34px; box-shadow: 0 8px 18px rgba(15,23,42,.12); transition: transform .18s cubic-bezier(.34,1.56,.64,1); }
+    .hb:active .hc { transform: scale(.9); } .hc ion-icon { filter: drop-shadow(0 2px 2px rgba(0,0,0,.12)); }
+    .hbadge { position: absolute; top: -2px; right: -2px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: #ef4444; color: #fff; font-size: 11.5px; font-weight: 800; display: grid; place-items: center; border: 2px solid #fff; }
+    .hl { font-size: 13.5px; font-weight: 600; text-align: center; line-height: 1.2; }
     .school { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 10px 4px 4px; border-radius: 99px; background: rgba(255,255,255,.16); font-size: 12.5px; font-weight: 700; color: #fff; max-width: 100%; animation: schoolIn .5s cubic-bezier(.2,.8,.2,1) both; }
     .school img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
     .school span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -272,6 +283,7 @@ export class FamilyHomePage {
   protected auth = inject(AuthService);
   protected ai = inject(AiService);
   protected family = inject(FamilyService);
+  protected chatBadge = inject(ChatBadgeService);
   protected today = todayLabel();
   protected hello = greeting();
   protected ini = initials;
@@ -316,6 +328,28 @@ export class FamilyHomePage {
       out.push({ label: 'Notices', value: String(this.notices().length), sub: this.notices()[0]?.title || 'No new notices', icon: 'megaphone', bg: '#ffeef3', fg: '#be185d', url: '/m/notifications' });
     }
     return out;
+  });
+
+  /** School Hub tiles (only modules in the school's plan). */
+  protected hub = computed(() => {
+    const m = this.mods();
+    const list: { label: string; icon: string; url: string; bg: string; badge?: number }[] = [];
+    const add = (on: boolean, label: string, icon: string, url: string, bg: string, badge?: number) => { if (on) list.push({ label, icon, url, bg, badge }); };
+    add(m.has('STUDENT_ATTENDANCE'), 'Attendance', 'person-circle', '/child/attendance', '#ffa07a');
+    add(m.has('EVENTS') || m.has('EXAMS'), 'Calendar', 'calendar', '/calendar', '#a78bfa');
+    add(m.has('EXAMS'), 'Exams', 'ribbon', '/child/exams', '#38bdf8');
+    add(m.has('FEES'), 'Fees', 'wallet', '/child/fees', '#fb7185');
+    add(m.has('LEAVE') , 'Leave', 'calendar-clear', '/m/leaves', '#a3d977');
+    add(m.has('CHAT') && !this.isStudent(), 'Messages', 'mail', '/m/chat', '#f9a8d4', this.chatBadge.count());
+    add(m.has('NOTIFICATIONS'), 'School feed', 'newspaper', '/m/notifications', '#facc15');
+    add(m.has('HOMEWORK'), 'Homework', 'book', '/child/homework', '#4dd4c6');
+    add(m.has('TIMETABLE'), 'Timetable', 'time', '/child/timetable', '#93c5fd');
+    add(m.has('MEETINGS'), 'Meetings', 'videocam', '/m/meetings', '#818cf8');
+    add(m.has('FEEDBACK'), 'Feedback', 'chatbox-ellipses', '/m/feedback', '#c084fc');
+    add(m.has('TRANSPORT'), 'Transport', 'bus', '/m/transport', '#86efac');
+    add(m.has('DAILY_ACTIVITIES'), 'Activities', 'color-palette', '/m/daily-activities', '#fdba74');
+    add(this.ai.enabled(), 'AI Learning', 'sparkles', '/m/ai-learning', '#8b5cf6');
+    return list;
   });
 
   protected quick = computed(() => {

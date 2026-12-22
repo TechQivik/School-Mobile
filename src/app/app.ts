@@ -1,3 +1,4 @@
+import { PayOverlayComponent } from './pages/shared/pay-overlay.component';
 import { customMenu } from './core/custom-screens';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
@@ -24,7 +25,7 @@ interface Link { title: string; url: string; icon: string; }
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonApp, IonSplitPane, IonMenu, IonContent, IonFooter, IonList, IonMenuToggle, IonItem, IonIcon, IonLabel, IonRouterOutlet, RouterLink, RouterLinkActive, TabBarComponent],
+  imports: [IonApp, IonSplitPane, IonMenu, IonContent, IonFooter, IonList, IonMenuToggle, IonItem, IonIcon, IonLabel, IonRouterOutlet, RouterLink, RouterLinkActive, TabBarComponent, PayOverlayComponent],
   template: `
     <ion-app>
       <ion-split-pane contentId="main" when="lg">
@@ -93,6 +94,7 @@ interface Link { title: string; url: string; icon: string; }
         <ion-router-outlet id="main" [class.with-tabs]="tabsOn()" />
       </ion-split-pane>
       @if (tabsOn()) { <app-tab-bar class="tabs" [class.hide]="menuOpen()" /> }
+      <app-pay-overlay />
     </ion-app>
   `,
   styles: `

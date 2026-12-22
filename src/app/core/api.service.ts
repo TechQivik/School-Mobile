@@ -71,6 +71,8 @@ export class ApiService {
   onUnauthorized: () => void = () => {};
   /** Called when the school was suspended / has no plan, or the platform is in maintenance. */
   onBlocked: (message: string) => void = () => {};
+  /** The school's plan has run out (402): the School Admin is taken to Plan & billing. */
+  onExpired: () => void = () => {};
 
   async loadToken(): Promise<string | null> {
     if (!this.loaded) {
@@ -134,6 +136,7 @@ export class ApiService {
     if (this.token && !path.includes('/login') && (res.status === 503 || (res.status === 403 && /suspended|pending approval|no active subscription|no longer exists|not linked to a school/i.test(json.message || '')))) {
       this.onBlocked(json.message || 'Your school account is not available right now.');
     }
+    if (res.status === 402 && this.token && !path.startsWith('/billing')) this.onExpired();
     if (!res.ok) throw new ApiError(json.message || `Request failed (${res.status})`, res.status);
     if ((opts.method || 'GET') !== 'GET') { this.cache.clear(); this.persist(); }
     return json as T;

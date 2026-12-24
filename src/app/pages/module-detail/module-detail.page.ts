@@ -15,7 +15,7 @@ import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 
 const isId = (v: any) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v) || (!!v && typeof v === 'object' && typeof v._id === 'string' && Object.keys(v).length === 1);
-const HIDDEN = new Set(['subjectName', 'assignedTeacherName', 'invoiceIds', '_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_', 'photoUrl', 'history', 'password']);
+const HIDDEN = new Set(['reminderKey', 'pushedAt', 'recipientUserIds', 'dueNotificationId', 'subjectName', 'assignedTeacherName', 'invoiceIds', '_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_', 'photoUrl', 'history', 'password']);
 
 @Component({
   selector: 'app-module-detail',
@@ -52,7 +52,7 @@ const HIDDEN = new Set(['subjectName', 'assignedTeacherName', 'invoiceIds', '_id
               <div class="meta">Added {{ fmt(item().createdAt) }}</div>
             </div>
             @if (mod!.badgeField && item()[mod!.badgeField] !== undefined) {
-              <span [class]="'tq-chip ' + chip(item()[mod!.badgeField])">{{ fmt(item()[mod!.badgeField]) }}</span>
+              <span [class]="'tq-chip ' + chip(item()[mod!.badgeField])">{{ show(mod!.badgeField) }}</span>
             }
           </section>
           @if (meetingLink()) {

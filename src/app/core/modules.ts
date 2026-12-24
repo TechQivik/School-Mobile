@@ -513,6 +513,8 @@ export function display(m: SchoolModule | undefined, key: string, item: any, nam
   if ((fl?.type === 'datetime' || ['requestedAt', 'completedAt', 'decidedAt'].includes(key)) && v) return new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
   if (fl?.type === 'photo') return v ? 'Photo added' : '—';
   if (fl?.type === 'password') return v ? '••••••••' : '—';
+  // notices sent to a chosen person (results, fee reminders, leave decisions …): readable for parents
+  if (m?.key === 'notifications' && key === 'audience' && v === 'TARGETED') return 'For you';
   if (m?.key === 'gate-passes' && key === 'status') return ({ PENDING: 'Pending approval', APPROVED: 'Approved', REJECTED: 'Rejected' } as Record<string, string>)[v] || v;
   if (fl?.labels && v !== undefined && v !== null && v !== '') return fl.labels[String(v)] || String(v);
   if (m?.key === 'fee-invoices') {

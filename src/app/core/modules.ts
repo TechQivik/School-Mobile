@@ -205,7 +205,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('title', 'Title'), f('body', 'Message', 'textarea'), pick('audience', 'Send to', AUDIENCES), when(ref('classId', 'Class', 'classes', true), (v) => v['audience'] === 'CLASS'),
       { ...f('fromDate', 'From date', 'date'), hint: 'When to start showing it (blank = now).' }, { ...R(f('toDate', 'To date', 'date'), ['notBefore:fromDate']), hint: 'When to stop showing it (blank = no end).' }] },
   { key: 'homework', title: 'Homework', icon: 'book-outline', path: 'homework', moduleKey: 'HOMEWORK', readRoles: ALL, writeRoles: STAFF,
-    titleField: 'title', subtitleFields: ['classId', 'description', 'dueDate'],
+    titleField: 'title', subtitleFields: ['subjectName', 'classId', 'description', 'dueDate'],
     fields: [ref('classId', 'Class', 'classes', true), ref('subjectId', 'Subject', 'subjects'), { key: 'assignedTeacherId', label: 'Assigned teacher', type: 'teacherAuto', required: true }, req('title', 'Title'), f('description', 'Instructions', 'textarea'), f('dueDate', 'Due date', 'date')] },
   { key: 'daily-activities', title: 'Daily activities', icon: 'color-palette-outline', path: 'daily-activities', moduleKey: 'DAILY_ACTIVITIES', readRoles: ALL, writeRoles: STAFF,
     titleField: 'title', subtitleFields: ['classId', 'notes', 'date'],

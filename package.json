@@ -8,7 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "cap:sync": "npx cap sync android",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "capacitor:sync:after": "node scripts/android-notify.cjs"
   },
   "private": true,
   "dependencies": {

@@ -1,5 +1,5 @@
 import { Injector, Injectable, inject, signal } from '@angular/core';
-import { NavController } from '@ionic/angular';
+import { NavController, ToastController } from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { PushNotifications } from '@capacitor/push-notifications';
@@ -27,6 +27,7 @@ export class PushService {
   private auth = inject(AuthService);
   private ui = inject(UiService);
   private nav = inject(NavController);
+  private toasts = inject(ToastController);
 
   readonly state = signal<PushState>('off');
   readonly token = signal<string | null>(null);
@@ -111,17 +112,33 @@ export class PushService {
     // App open: Android does not show the banner, so show it inside the app
     await PushNotifications.addListener('pushNotificationReceived', (n) => {
       if (n.data?.source === 'CHAT') this.injector.get(ChatBadgeService).refresh(); // new chat message: update the badge
-      this.ui.toast([n.title, n.body].filter(Boolean).join(' – ') || 'New notification', 'medium');
+      this.banner(n.title || 'New notification', n.body || '', n.data || {});
     });
     // Tapped in the notification bar: open the right screen
-    await PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
-      const data = a.notification?.data || {};
+    await PushNotifications.addListener('pushNotificationActionPerformed', (a) => this.open(a.notification?.data || {}));
+  }
+
+  /** App open: a branded card at the top (category icon + colour, title, text, Open) instead of a plain toast. */
+  private async banner(title: string, body: string, data: Record<string, any>) {
+    const look: Record<string, [string, string]> = { HOMEWORK: ['book', 'primary'], FEE_DUE: ['card', 'warning'], FEE_INVOICE: ['card', 'warning'], FEE_PAYMENT: ['card', 'success'],
+      RESULTS: ['trophy', 'tertiary'], CHAT: ['chatbubbles', 'success'], LEAVE_DECISION: ['calendar', 'secondary'], MEETING: ['videocam', 'secondary'] };
+    const [icon, color] = look[data['source']] || ['notifications', 'primary'];
+    const t = await this.toasts.create({
+      header: String(title).replace(/^\p{Extended_Pictographic}\s*/u, ''), message: body, icon, color, position: 'top', duration: 6000, cssClass: 'tq-push-toast', swipeGesture: 'vertical',
+      buttons: data['source'] === 'CHAT' && !data['url'] ? [{ text: 'OK', role: 'cancel' }] : [{ text: 'Open', handler: () => { this.open(data); } }],
+    });
+    await t.present();
+  }
+
+  /** Open the screen of a notification (and mark it read). */
+  private open(data: any) {
+    {
       // screen by type (the server also sends a url); period reminders open the teacher's week
-      const bySource: Record<string, string> = { TIMETABLE_REMINDER: '/m/timetable', RESULTS: '/exams/results', MARKS: '/exams/results', LEAVE_DECISION: '/m/leaves', FEEDBACK: '/m/feedback', FEE_DUE: '/m/fee-invoices', FEE_PAYMENT: '/m/fee-invoices', HOMEWORK: '/m/homework', MEETING: '/m/meetings', CHAT: '', LEAVE_REQUEST: '/m/leaves', EXTRA_SESSION_REMINDER: '/m/notifications', GATE_PASS_DECISION: '/m/notifications' };
+      const bySource: Record<string, string> = { TIMETABLE_REMINDER: '/m/timetable', RESULTS: '/exams/results', MARKS: '/exams/results', LEAVE_DECISION: '/m/leaves', FEEDBACK: '/m/feedback', FEE_DUE: '/m/fee-invoices', FEE_PAYMENT: '/m/fee-invoices', FEE_INVOICE: '/m/fee-invoices', HOMEWORK: '/m/homework', MEETING: '/m/meetings', CHAT: '', LEAVE_REQUEST: '/m/leaves', EXTRA_SESSION_REMINDER: '/m/notifications', GATE_PASS_DECISION: '/m/notifications' };
       const url = String(bySource[data.source] || data.url || '/m/notifications');
       if (data.notificationId) this.api.patch(`/school/notifications/${data.notificationId}/read`, {}).catch(() => {});
       if (!url.startsWith('/')) return;
       setTimeout(() => this.nav.navigateForward(url), 300);
-    });
+    }
   }
 }

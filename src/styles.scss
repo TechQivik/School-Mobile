@@ -323,3 +323,16 @@ button:active .tq-avatar, a:active .tq-avatar { box-shadow: 0 0 0 3px rgba(var(-
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
   .tq-draw { stroke-dashoffset: 0; }
 }
+
+/* Notification that arrives while the app is open: a card at the top (sheet 24 Dec, mobile #12) */
+ion-toast.tq-push-toast {
+  --border-radius: 16px;
+  --box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
+  --start: 12px;
+  --end: 12px;
+  font-weight: 500;
+}
+ion-toast.tq-push-toast::part(header) { font-weight: 750; font-size: 15px; }
+ion-toast.tq-push-toast::part(message) { font-size: 13.5px; line-height: 1.35; }
+ion-toast.tq-push-toast::part(icon) { font-size: 26px; }
+ion-toast.tq-push-toast::part(button) { font-weight: 750; }

@@ -15,7 +15,7 @@ import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 
 const isId = (v: any) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v) || (!!v && typeof v === 'object' && typeof v._id === 'string' && Object.keys(v).length === 1);
-const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_', 'photoUrl', 'history', 'password']);
+const HIDDEN = new Set(['subjectName', 'assignedTeacherName', 'invoiceIds', '_id', '__v', 'schoolId', 'branchId', 'createdBy', 'updatedAt', 'decidedBy', 'signatures', 'readBy', 'notificationId', 'parentIds', 'studentIds', 'userId', 'source', 'classId_', 'reportedBy', 'data', 'teacherId_', 'photoUrl', 'history', 'password']);
 
 @Component({
   selector: 'app-module-detail',
@@ -293,6 +293,9 @@ export class ModuleDetailPage {
       const c = this.family.children().find((x) => String(x.classId) === String(v?._id ?? v) && x.className);
       if (c) return c.className!;
     }
+    // names the server sends with the record (homework subject / assigned teacher), for logins that cannot read those lists
+    const serverName = k === 'subjectId' ? this.item()?.subjectName : k === 'assignedTeacherId' ? this.item()?.assignedTeacherName : '';
+    if (serverName && !this.names()[String(v?._id ?? v)]) return serverName;
     if (k === 'payments' && Array.isArray(v)) return v.length ? v.map((p: any) => `₹${p.amount} · ${p.mode || ''} · ${this.fmt(p.paidAt)}${p.receiptNo ? ' · ' + p.receiptNo : ''}${p.approvalStatus === 'PENDING' ? ' · waiting for school' : p.approvalStatus === 'REJECTED' ? ' · rejected' : ''}`).join('\n') : '—';
     return display(this.mod, k, this.item(), this.names());
   }

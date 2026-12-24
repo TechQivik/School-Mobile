@@ -108,7 +108,10 @@ import { SignatureBody, SignatureCardComponent } from './signature-card.componen
               <button class="btn alt" [disabled]="busy()" (click)="card('', 'class')">{{ busy() ? 'Preparing…' : 'All report cards (PDF)' }}</button>
               @if (r.exam.published ? isAdmin() : canMarks()) {
                 @if (r.exam.published) { <button class="btn alt" (click)="unpublish()">Unpublish to correct marks</button> }
-                @else { <button class="btn" (click)="publish()">Publish results to parents</button> }
+                @else {
+                  <button class="btn" [disabled]="marksMissing() > 0" (click)="publish()">Publish results to parents</button>
+                  @if (marksMissing() > 0) { <p class="note">Enter all marks to publish ({{ marksMissing() }} missing in this class).</p> }
+                }
               }
             } @else {
               @if (remarks() === null) { <div class="tq-empty"><ion-spinner /></div> }
@@ -257,10 +260,12 @@ export class ResultsPage {
       this.ui.toast(`Saved ${file}`, 'success');
     } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
   }
+  /** Publish needs every student's marks (Absent counts); the server checks every class of the exam. */
+  protected marksMissing() { const st = this.d()?.stats; return (st?.subjects || []).reduce((n: number, s: any) => n + Math.max(0, (st.students || 0) - (s.entered || 0)), 0); }
   async publish() {
-    const missing = (this.d()?.stats?.subjects || []).filter((s: any) => s.entered < this.d().stats.students).map((s: any) => s.subject);
-    if (!(await this.ui.confirm('Publish results?', missing.length ? `Marks are missing in ${missing.join(', ')}. Publish anyway? Parents will see the results.` : 'Parents and students will see the results. Marks will be locked.', 'Publish'))) return;
-    try { const r = await this.api.post(`/school/exams/${this.examId()}/publish`, { force: true, ...this.cq() }); this.ui.toast(r.message, 'success'); this.load(); } catch (e) { this.ui.error(e); }
+    if (this.marksMissing()) return this.ui.toast('Enter all marks before publishing.', 'danger');
+    if (!(await this.ui.confirm('Publish results?', 'Parents and students will see the results. Marks will be locked.', 'Publish'))) return;
+    try { const r = await this.api.post(`/school/exams/${this.examId()}/publish`, { ...this.cq() }); this.ui.toast(r.message, 'success'); this.load(); } catch (e) { this.ui.error(e); }
   }
   async unpublish() {
     if (!(await this.ui.confirm('Unpublish results?', 'Parents will stop seeing them until you publish again.', 'Unpublish'))) return;

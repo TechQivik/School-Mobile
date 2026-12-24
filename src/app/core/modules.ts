@@ -14,7 +14,7 @@ export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'time' | 'mont
   /** profile photo (PNG / JPG, made smaller on the phone, max 200 KB) */ | 'photo'
   /** password (hidden, with a Generate button) */ | 'password';
 /** 'ref' fields are picked from a list instead of typing a database ID. */
-export type RefSource = 'classes' | 'students' | 'academic-years' | 'subjects' | 'teachers' | 'teaching-staff' | 'groups' | 'transport-routes';
+export type RefSource = 'classes' | 'students' | 'academic-years' | 'subjects' | 'teachers' | 'teaching-staff' | 'groups' | 'transport-routes' | 'available-staff';
 export interface Field {
   key: string;
   label: string;
@@ -54,6 +54,8 @@ export interface SchoolModule {
   deleteRoles?: Role[];
   /** Extra check per record for edit / delete by non-admins (e.g. only pending leave requests). */
   ownerEdit?: (item: any, role: Role) => boolean;
+  /** Record is final for everyone (no edit / delete), e.g. an exam whose results are published. Returns the reason shown. */
+  lockedWhen?: (item: any) => string;
   /** Hide the + button (records are created by a server action instead). */
   noCreate?: boolean;
   /** Fields shown when editing, if different from the add form. */
@@ -65,6 +67,8 @@ export interface SchoolModule {
   fields: Field[];
   /** Filters shown above the list (sent as query parameters). */
   filters?: { key: string; label: string; ref?: RefSource; options?: [string, string][] }[];
+  /** Values a new record starts with (e.g. status Active). */
+  defaults?: Record<string, any>;
   /** Buttons above the list (e.g. certificates: bulk generate / bulk download). */
   listActions?: ('cert-bulk' | 'cert-bulk-pdf' | 'low-stock')[];
   /** The + button first asks what to add (e.g. Staff: Teaching staff / Office staff); the answer prefills the form. */
@@ -173,6 +177,8 @@ export const REF_SOURCES: Record<RefSource, { path: string; label: (x: any) => s
   'teaching-staff': { path: '/school/teachers', label: (t) => `${capWords(t.name)}${t.staffId ? ' (' + t.staffId + ')' : ''}`, filter: (t) => t.staffCategory !== 'OFFICE_STAFF', empty: 'No teaching staff yet. Add a teacher in Staff first.' },
   groups: { path: '/school/groups', query: { active: 'true' }, label: (g) => g.name, value: (g) => g.name, empty: 'No active groups yet. Add or activate one in “Group master” first.' },
   'transport-routes': { path: '/school/transport-routes', label: (r) => capWords(r.name), empty: 'No transport routes yet. Add one in Transport first.' },
+  // Maintenance: staff who can take a job today (not Relieved, not absent in today's staff attendance)
+  'available-staff': { path: '/school/maintenance/available-staff', label: (t) => `${capWords(t.name)}${t.staffId ? ' (' + t.staffId + ')' : ''}${t.staffCategory === 'OFFICE_STAFF' ? ' · Office' : ''}`, empty: 'No staff can be assigned today (relieved or absent).' },
 };
 /** Record fields that point to another record, so screens can show a name instead of an ID. */
 export const REF_KEYS: Record<string, RefSource> = {
@@ -186,8 +192,8 @@ export const CLASS_OPTIONS: [string, string][] = [['Pre-KG', 'Pre-KG'], ['LKG', 
 /** 11th / 12th have groups (Bio-Maths, Commerce …). */
 export const isSenior = (n: any) => /^(grade|class|std|standard)?(11|12|xi|xii)(th)?$/.test(String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
 const CERT_TYPES: [string, string][] = [['BONAFIDE', 'Bonafide certificate'], ['TC', 'Transfer certificate (TC)'], ['CONDUCT', 'Conduct certificate'], ['ACHIEVEMENT', 'Achievement certificate']];
-const EXTRA_CATEGORIES: [string, string][] = [['SPORTS', 'Sports'], ['ARTS', 'Arts & crafts'], ['MUSIC', 'Music'], ['DANCE', 'Dance'], ['CLUBS', 'Clubs'], ['NCC_NSS', 'NCC / NSS'], ['COMPETITION', 'Competition'], ['OTHER', 'Other']];
-const EXTRA_LEVELS: [string, string][] = [['SCHOOL', 'School'], ['ZONE', 'Zone'], ['DISTRICT', 'District'], ['STATE', 'State'], ['NATIONAL', 'National'], ['INTERNATIONAL', 'International']];
+export const EXTRA_CATEGORIES: [string, string][] = [['SPORTS', 'Sports'], ['ARTS', 'Arts & crafts'], ['MUSIC', 'Music'], ['DANCE', 'Dance'], ['CLUBS', 'Clubs'], ['NCC_NSS', 'NCC / NSS'], ['COMPETITION', 'Competition'], ['OTHER', 'Other']];
+export const EXTRA_LEVELS: [string, string][] = [['SCHOOL', 'School'], ['ZONE', 'Zone'], ['DISTRICT', 'District'], ['STATE', 'State'], ['NATIONAL', 'National'], ['INTERNATIONAL', 'International']];
 const AUDIENCES: [string, string][] = [['ALL', 'Everyone'], ['PARENTS', 'Parents'], ['TEACHERS', 'Teachers'], ['STUDENTS', 'Students'], ['CLASS', 'A class']];
 const MEET_AUDIENCES: [string, string][] = [['ALL', 'All'], ['PARENTS', 'Parents'], ['TEACHERS', 'Teachers'], ['STUDENTS', 'Students']];
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -209,6 +215,8 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     // Teachers edit / delete only their own pending request; parents and students only their child's (own) pending one. The server checks again.
     ownerEdit: (it, role) => it.status === 'PENDING' && (role !== 'TEACHER' || it.applicantType === 'STAFF'),
     titleField: 'applicantName', subtitleFields: ['leaveType', 'applicantType', 'fromDate', 'toDate', 'fromTime', 'toTime', 'durationHours', 'reason'], badgeField: 'status',
+    // Staff requests / student requests on their own list (sheet 24 Dec #59)
+    filters: [{ key: 'applicantType', label: 'Staff & students', options: [['STAFF', 'Staff requests'], ['STUDENT', 'Student requests']] }],
     // Same rules as the server: Teacher – Leave / OD / Permission (a few hours, one day) for themselves; Parent / student – leave or OD for the child.
     // The School Admin approves every request; a teacher approves student leave for their own classes.
     fields: [{ key: 'applicantId', label: 'Leave for', type: 'applicant', required: true },
@@ -228,10 +236,14 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     titleField: 'subjectId', subtitleFields: ['classId', 'day', 'period', 'startTime', 'endTime'],
     fields: [ref('classId', 'Class', 'classes', true), R(req('day', 'Day (1 = Monday … 7)', 'number'), ['day17']), R(req('period', 'Period', 'number'), ['period'], 'Each class can have only one subject per period.'), R(f('startTime', 'Start time', 'time'), ['time']), R(f('endTime', 'End time', 'time'), ['time', 'after:startTime']), ref('subjectId', 'Subject', 'subjects'), ref('teacherId', 'Teacher', 'teaching-staff')] },
   { key: 'exams', title: 'Examinations', icon: 'school-outline', path: 'exams', moduleKey: 'EXAMS', readRoles: ALL, writeRoles: ADMIN,
-    titleField: 'name', subtitleFields: ['classIds', 'term', 'startDate'], badgeField: 'published',
+    titleField: 'name', subtitleFields: ['classIds', 'term', 'startDate', 'endDate'], badgeField: 'published',
+    lockedWhen: (i) => (i?.published ? 'Results are published, so this exam cannot be changed. Unpublish the results first.' : ''),
     toForm: (i) => ({ ...i, classIds: i.classIds?.length ? i.classIds : i.classId ? [i.classId] : [] }),
     validate: (v) => {
+      const from = String(v['startDate'] || '').slice(0, 10), to = String(v['endDate'] || '').slice(0, 10);
       for (const row of v['schedule'] || []) {
+        const d = String(row.date || '').slice(0, 10);
+        if (d && ((from && d < from) || (to && d > to))) return 'Each subject date must be between the exam start date and end date.';
         if (!row.subjectId && Object.values(row).some((x) => x !== '' && x != null)) return 'Choose a subject for every schedule row.';
         if (row.subjectId && (!row.startTime || !row.endTime)) return 'Choose both start and end times for every subject.';
       }
@@ -282,25 +294,27 @@ export const SCHOOL_MODULES: SchoolModule[] = [
       f('position', 'Position / award'), f('achievement', 'Achievement details', 'textarea'), f('date', 'Date', 'date'), f('remarks', 'Remarks', 'textarea')] },
   { key: 'students', title: 'Students', icon: 'people-outline', path: 'students', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['admissionNo', 'classId', 'parentName', 'parentPhone'], badgeField: 'status',
+    filters: [{ key: 'classId', label: 'Class', ref: 'classes' }], defaults: { status: 'ACTIVE' },
     validate: (v) => (!!String(v['parentName'] || '').trim() !== !!String(v['parentPhone'] || '').trim() ? 'Enter both the parent name and mobile number.' : ''),
     fields: [{ key: 'photoUrl', label: 'Profile photo', type: 'photo' }, R(req('admissionNo', 'Admission no'), ['code'], 'Must be different for every student.'), req('name', 'Name'), ref('classId', 'Class / section', 'classes', true), R(f('rollNo', 'Roll no'), ['roll'], 'Must be different for every student in the class.'),
       f('parentName', 'Parent name'), f('parentOccupation', 'Parent occupation'), R(f('parentPhone', 'Parent mobile number'), ['phone']), f('guardianName', 'Guardian name'),
-      R(f('dob', 'Date of birth', 'date'), ['past']), pick('gender', 'Gender', [['MALE', 'Male'], ['FEMALE', 'Female'], ['OTHER', 'Other']]), f('bloodGroup', 'Blood group'),
-      pick('status', 'Status', [['ACTIVE', 'Active'], ['TC_ISSUED', 'TC issued'], ['ALUMNI', 'Alumni']]), ref('transportRouteId', 'Transport route (if the student uses the school bus)', 'transport-routes'), f('address', 'Address', 'textarea')] },
+      R(req('dob', 'Date of birth', 'date'), ['past']), pick('gender', 'Gender', [['MALE', 'Male'], ['FEMALE', 'Female'], ['OTHER', 'Other']], true), f('bloodGroup', 'Blood group'),
+      pick('status', 'Status', [['ACTIVE', 'Active'], ['TC_ISSUED', 'TC issued'], ['ALUMNI', 'Alumni']], true), ref('transportRouteId', 'Transport route (if the student uses the school bus)', 'transport-routes'), f('address', 'Address', 'textarea')] },
   { key: 'teachers', title: 'Staff', icon: 'person-outline', path: 'teachers', moduleKey: 'TEACHERS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['staffCategory', 'staffId', 'phone', 'employmentStatus'], createPath: 'teachers/with-certificates',
     createChoices: [{ label: 'Teaching staff', icon: 'school-outline', values: { staffCategory: 'TEACHER' } }, { label: 'Office staff', icon: 'briefcase-outline', values: { staffCategory: 'OFFICE_STAFF' } }],
     filters: [{ key: 'staffCategory', label: 'Category', options: [['OFFICE_STAFF', 'Office staff']] }],
-    toForm: (i) => ({ ...i, staffCategory: i.staffCategory || 'TEACHER' }),
+    toForm: (i) => ({ ...i, staffCategory: i.staffCategory || 'TEACHER' }), defaults: { employmentStatus: 'WORKING' },
     toBody: (b) => { if (b['employmentStatus'] !== 'NOTICE_PERIOD') delete b['noticePeriodDays']; return b; },
     fields: [pick('staffCategory', 'Staff category', [['TEACHER', 'Teaching staff'], ['OFFICE_STAFF', 'Office staff']], true), { key: 'photoUrl', label: 'Profile photo', type: 'photo' },
-      R(req('staffId', 'Staff ID'), ['code'], 'Must be different for every staff member.'), req('name', 'Name'), R(f('phone', 'Phone'), ['phone']), R(f('email', 'Email'), ['email']), f('qualification', 'Qualification'), f('joiningDate', 'Joining date', 'date'),
+      R(req('staffId', 'Staff ID'), ['code'], 'Must be different for every staff member.'), req('name', 'Name'), R(f('phone', 'Phone'), ['phone']), R(f('email', 'Email'), ['email']), f('qualification', 'Qualification'), req('joiningDate', 'Joining date', 'date'),
       R(f('experienceYears', 'Years of experience', 'number'), ['min0']), { key: 'teacherCertificates', label: 'Previous institution certificates', type: 'certs' },
       f('guardianName', 'Guardian name'), R(f('guardianPhone', 'Guardian phone'), ['phone']), pick('maritalStatus', 'Marital status', [['MARRIED', 'Married'], ['UNMARRIED', 'Unmarried']]),
-      pick('employmentStatus', 'Working status', [['WORKING', 'Working'], ['NOTICE_PERIOD', 'Notice period'], ['RELIEVED', 'Relieved']]), when(R(f('noticePeriodDays', 'Notice period (days)', 'number'), ['min0']), (v) => v['employmentStatus'] === 'NOTICE_PERIOD'),
-      R(f('basicSalary', 'Basic salary (₹)', 'number'), ['min0']), R(f('salaryAllowances', 'Salary allowances (₹)', 'number'), ['min0']), R(f('salaryDeductions', 'Salary deductions (₹)', 'number'), ['min0'])] },
+      pick('employmentStatus', 'Working status', [['WORKING', 'Working'], ['NOTICE_PERIOD', 'Notice period'], ['RELIEVED', 'Relieved']], true), when(R(f('noticePeriodDays', 'Notice period (days)', 'number'), ['min0']), (v) => v['employmentStatus'] === 'NOTICE_PERIOD'),
+      R(req('basicSalary', 'Basic salary (₹)', 'number'), ['min0']), R(req('salaryAllowances', 'Salary allowances (₹)', 'number'), ['min0']), R(req('salaryDeductions', 'Salary deductions (₹)', 'number'), ['min0'])] },
   { key: 'parents', title: 'Parents', icon: 'home-outline', path: 'parents', moduleKey: 'PARENTS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['phone', 'studentNames'], createPath: 'parents/with-login',
+    filters: [{ key: 'studentClassId', label: 'Class', ref: 'classes' }],
     intro: 'The parent signs in to the app with this username and password.',
     toForm: (i) => ({ ...i, password: '' }),
     toBody: (b, editing) => { if (editing && !b['password']) delete b['password']; return b; },
@@ -312,8 +326,9 @@ export const SCHOOL_MODULES: SchoolModule[] = [
       { key: 'password', label: 'New password (leave empty to keep the current one)', type: 'password' }, f('occupation', 'Occupation'), f('guardianName', 'Guardian name'),
       { key: 'studentIds', label: 'Children / students', type: 'studentsMulti', required: true }],
     actions: ['parent-login'] },
-  { key: 'classes', title: 'Classes & boards', icon: 'grid-outline', path: 'classes', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
-    titleField: 'name', subtitleFields: ['section', 'group', 'board', 'capacity'],
+  // Classes follow their own "Classes" row in User roles (sheet 24 Dec #34)
+  { key: 'classes', title: 'Classes & boards', icon: 'grid-outline', path: 'classes', moduleKey: 'CLASSES', readRoles: STAFF, writeRoles: ADMIN,
+    titleField: 'name', subtitleFields: ['section', 'group', 'board', 'classTeacherId', 'capacity'],
     fields: [pick('name', 'Class', CLASS_OPTIONS, true), when(ref('group', 'Group (11th and 12th only)', 'groups'), (v) => isSenior(v['name'])), f('section', 'Section'),
       pick('board', 'Board', ['MATRIC', 'CBSE', 'ICSE', 'ISC', 'STATE', 'IGCSE'].map((b) => [b, b] as [string, string]), true), ref('academicYearId', 'Academic year', 'academic-years', true), ref('classTeacherId', 'Class teacher', 'teaching-staff'), R(f('capacity', 'Capacity', 'number'), ['pos'])],
     actions: ['class-students'] },
@@ -325,9 +340,13 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('name', 'Subject'), f('code', 'Code'), ref('classId', 'Class', 'classes'), ref('teacherId', 'Teacher', 'teaching-staff'), R(f('maxMarks', 'Max marks', 'number'), ['pos'])] },
   { key: 'admissions', title: 'Admissions', icon: 'document-text-outline', path: 'admissions', moduleKey: 'ADMISSIONS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'applicantName', subtitleFields: ['appliedClass', 'appliedGroup', 'phone'], badgeField: 'status',
-    fields: [req('applicantName', 'Applicant'), { key: 'photoUrl', label: 'Applicant photo', type: 'photo' }, R(f('dob', 'Date of birth', 'date'), ['past']), pick('appliedClass', 'Applied class', CLASS_OPTIONS), when(ref('appliedGroup', 'Group', 'groups'), (v) => isSenior(v['appliedClass'])),
-      f('parentName', 'Parent name'), f('parentOccupation', 'Parent occupation'), f('guardianName', 'Guardian name'), R(f('phone', 'Parent mobile number'), ['phone']),
-      pick('status', 'Status', [['APPLIED', 'Applied'], ['SHORTLISTED', 'Shortlisted'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']])],
+    filters: [{ key: 'appliedClass', label: 'Class', options: CLASS_OPTIONS }],
+    fields: [req('applicantName', 'Applicant'), { key: 'photoUrl', label: 'Applicant photo', type: 'photo' }, R(f('dob', 'Date of birth', 'date'), ['past']), pick('appliedClass', 'Applied class', CLASS_OPTIONS, true), when(ref('appliedGroup', 'Group', 'groups'), (v) => isSenior(v['appliedClass'])),
+      req('parentName', 'Parent name'), f('parentOccupation', 'Parent occupation'), f('guardianName', 'Guardian name'), R(req('phone', 'Parent mobile number'), ['phone']),
+      pick('status', 'Status', [['APPLIED', 'Applied'], ['SHORTLISTED', 'Shortlisted'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['ENROLLED', 'Enrolled (creates the student)']]),
+      // Enrolled creates the student (same as the Enroll button); asked only until the applicant has a student record
+      when(req('enrollAdmissionNo', 'Admission no for the new student'), (v) => v['status'] === 'ENROLLED' && !v['studentId']),
+      when(ref('enrollClassId', 'Class / section for the new student', 'classes', true), (v) => v['status'] === 'ENROLLED' && !v['studentId'])],
     actions: ['enroll'] },
   { key: 'inventory', title: 'Inventory', icon: 'cube-outline', path: 'inventory', moduleKey: 'INVENTORY', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['category', 'quantity', 'minStock'], listActions: ['low-stock'],
@@ -365,18 +384,18 @@ export const SCHOOL_MODULES: SchoolModule[] = [
       { key: 'entryAt', label: 'Entry date and time', type: 'datetime' }, R({ key: 'exitAt', label: 'Exit date and time', type: 'datetime' }, ['notBefore:entryAt']),
       pick('status', 'Visit status', [['EXPECTED', 'Expected'], ['ON_CAMPUS', 'On campus'], ['CHECKED_OUT', 'Checked out']])] },
   { key: 'gate-passes', title: 'Gate passes', icon: 'exit-outline', path: 'gate-passes', moduleKey: 'GATE_PASSES', readRoles: ADMIN, writeRoles: ADMIN,
-    titleField: 'studentId', subtitleFields: ['reason', 'requestedAt', 'exitAt', 'returnAt'], badgeField: 'status', actions: ['gate-decide'],
+    titleField: 'studentId', subtitleFields: ['classId', 'reason', 'requestedAt', 'exitAt', 'returnAt'], badgeField: 'status', actions: ['gate-decide'],
     intro: 'Parents are notified when you approve or reject the pass.',
-    filters: [{ key: 'status', label: 'Status', options: [['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']] }],
-    fields: [ref('studentId', 'Student', 'students', true), req('reason', 'Reason for early leave / outside permission', 'textarea'),
+    filters: [{ key: 'classId', label: 'Class', ref: 'classes' }, { key: 'status', label: 'Status', options: [['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected']] }],
+    fields: [{ key: 'studentId', label: 'Class and student', type: 'classStudent', required: true }, req('reason', 'Reason for early leave / outside permission', 'textarea'),
       { key: 'exitAt', label: 'Exit time', type: 'datetime' }, R({ key: 'returnAt', label: 'Expected / actual return time', type: 'datetime' }, ['notBefore:exitAt'])] },
   { key: 'maintenance', title: 'Maintenance', icon: 'construct-outline', path: 'maintenance', moduleKey: 'MAINTENANCE', readRoles: STAFF, writeRoles: ADMIN,
-    titleField: 'location', subtitleFields: ['category', 'description', 'assignedStaffId', 'completedAt'], badgeField: 'status', actions: ['maint-progress', 'maint-history'],
+    titleField: 'location', subtitleFields: ['category', 'description', 'assignedStaffId', 'startDate', 'completedAt'], badgeField: 'status', actions: ['maint-progress', 'maint-history'],
     filters: [{ key: 'status', label: 'Status', options: [['PENDING', 'Pending'], ['IN_PROGRESS', 'In progress'], ['COMPLETED', 'Completed']] }],
     fields: [req('location', 'Location / asset'), pick('category', 'Category', [['CLASSROOM', 'Classroom'], ['WASHROOM', 'Washroom'], ['ELECTRICAL', 'Electrical'], ['PLUMBING', 'Plumbing'], ['EQUIPMENT', 'Equipment'], ['OTHER', 'Other']], true),
-      req('description', 'Issue description', 'textarea'), ref('assignedStaffId', 'Assign to staff (teaching or office)', 'teachers')],
+      req('description', 'Issue description', 'textarea'), ref('assignedStaffId', 'Assign to staff (available today)', 'available-staff')],
     editFields: [req('location', 'Location / asset'), pick('category', 'Category', [['CLASSROOM', 'Classroom'], ['WASHROOM', 'Washroom'], ['ELECTRICAL', 'Electrical'], ['PLUMBING', 'Plumbing'], ['EQUIPMENT', 'Equipment'], ['OTHER', 'Other']], true),
-      req('description', 'Issue description', 'textarea'), ref('assignedStaffId', 'Assign to staff (teaching or office)', 'teachers'),
+      req('description', 'Issue description', 'textarea'), ref('assignedStaffId', 'Assign to staff (available today)', 'available-staff'),
       pick('status', 'Status', [['PENDING', 'Pending'], ['IN_PROGRESS', 'In progress'], ['COMPLETED', 'Completed']]), f('resolutionNotes', 'Work / completion notes', 'textarea')] },
   // AI Learning and Messages have their own screens (pages/ailearn, pages/chat); listed here for the menu and permissions.
   { key: 'ai-learning', title: 'AI Learning', icon: 'sparkles-outline', path: 'ai-learning', moduleKey: 'AI_ASSISTANT', readRoles: ALL, writeRoles: [], editRoles: [],

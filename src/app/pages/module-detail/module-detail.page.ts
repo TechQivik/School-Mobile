@@ -59,6 +59,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
             <div class="join"><a [href]="joinHref()" target="_blank" rel="noopener"><ion-icon name="videocam" /> Join meeting</a><button type="button" (click)="copyLink()"><ion-icon name="copy-outline" /> Copy link</button></div>
           }
 
+          @if (lockNote()) { <div class="locknote"><ion-icon name="lock-closed-outline" /> {{ lockNote() }}</div> }
           <div class="tq-section-title">Details</div>
           <section class="tq-card fields">
             @for (k of keys(); track k) {
@@ -124,6 +125,7 @@ const HIDDEN = new Set(['_id', '__v', 'schoolId', 'branchId', 'createdBy', 'upda
     </ion-content>
   `,
   styles: `
+    .locknote { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #fff7e6; color: #9a5b00; font-size: 13px; font-weight: 600; }
     .sel { -webkit-user-select: text; user-select: text; }
     .join { display: flex; gap: 10px; margin: 4px 0 14px; } .join a, .join button { flex: 1; height: 48px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 750; font-size: 15px; text-decoration: none; }
     .join a { background: var(--tq-gradient); color: #fff; box-shadow: 0 8px 18px rgba(var(--ion-color-primary-rgb), .25); } .join button { border: 1.5px solid #dbe4ff; background: #fff; color: var(--tq-blue); }
@@ -184,9 +186,11 @@ export class ModuleDetailPage {
   private role = computed(() => this.auth.user()?.role);
   private perms = computed(() => this.auth.permissions());
   private ownerOk = computed(() => this.role() === 'SCHOOL_ADMIN' || !this.mod?.ownerEdit || this.mod.ownerEdit(this.item(), this.role()!));
-  protected canDelete = computed(() => !!this.item() && can(this.role(), this.perms(), this.mod, 'delete') && this.ownerOk());
+  /** Why this record can no longer be changed ('' = it can). */
+  protected lockNote = computed(() => (this.item() && this.mod?.lockedWhen ? this.mod.lockedWhen(this.item()) : ''));
+  protected canDelete = computed(() => !!this.item() && can(this.role(), this.perms(), this.mod, 'delete') && this.ownerOk() && !this.lockNote());
   protected canEdit = computed(() => !!this.item() && !!(this.mod?.editFields?.length || this.mod?.fields.length) && can(this.role(), this.perms(), this.mod, 'edit') && this.ownerOk()
-    && !(this.mod?.key === 'exams' && this.item()?.published));
+    && !this.lockNote());
   protected acting = signal(false);
   /** Names for linked records (class, student, subject, teacher, academic year) instead of raw IDs. */
   private namesSvc = inject(NamesService);
@@ -518,8 +522,8 @@ export class ModuleDetailPage {
       if (!v['admissionNo']) return this.ui.toast('Admission no is required', 'danger');
       req = this.api.post(`/school/admissions/${this.id}/enroll`, { admissionNo: v['admissionNo'], classId });
     } else if (key === 'publish') {
-      if (!(await this.ui.confirm('Publish results?', 'Parents and students will see the results. Marks will be locked. (Check Results first if some marks are still missing.)', 'Publish'))) return;
-      req = this.api.post(`/school/exams/${this.id}/publish`, { force: true });
+      if (!(await this.ui.confirm('Publish results?', 'Parents and students will see the results. Marks will be locked. All marks must be entered first.', 'Publish'))) return;
+      req = this.api.post(`/school/exams/${this.id}/publish`, {});
     } else if (key === 'generate') {
       if (!(await this.ui.confirm('Generate invoices?', 'Creates fee invoices for every active student in scope. Safe to repeat – no duplicates.', 'Generate'))) return;
       req = this.api.post(`/school/fee-structures/${this.id}/generate`);

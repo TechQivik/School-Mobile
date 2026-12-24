@@ -1,6 +1,7 @@
 // Every icon used in the app must be registered here (Ionic standalone does not load icons automatically).
 export {
   removeOutline, downloadOutline, logInOutline, exitOutline, arrowUndoOutline, attachOutline, calendar, chatboxEllipses, chevronBack, chevronForward, closeCircleOutline, happyOutline, mail, newspaper, searchOutline, alertCircle, sunny, helpCircle, arrowDown, appsOutline, pauseCircleOutline, playCircleOutline, listOutline, arrowUp, openOutline, videocam, briefcaseOutline, checkmarkCircleOutline, brushOutline, cloudUploadOutline, ribbonOutline, sparklesOutline, shieldCheckmark, schoolOutline, flaskOutline, globeOutline,
+  chevronUpOutline, chevronDownOutline, imageOutline,
   lockClosedOutline, helpCircleOutline, copyOutline, trendingUpOutline, add, grid, gridOutline, checkmarkDone,
   people, wallet, business, speedometer, card, addOutline, alertCircleOutline, bookOutline,
   busOutline, businessOutline, calendarClearOutline, cardOutline, checkmarkCircle, checkmarkDoneOutline, closeCircle, colorPaletteOutline,

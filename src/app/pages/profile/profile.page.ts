@@ -7,6 +7,7 @@ import { UiService } from '../../core/ui.service';
 import { PushService } from '../../core/push.service';
 import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
 import { initials, roleLabel } from '../../core/format';
+import { logoToJpeg } from '../../core/logo-tools';
 
 @Component({
   selector: 'app-profile',
@@ -37,6 +38,17 @@ import { initials, roleLabel } from '../../core/format';
           <button class="r act" (click)="editProfile()"><ion-icon name="create-outline" /><div class="grow"><div class="v">Edit name & email</div></div><ion-icon name="chevron-forward-outline" class="chev" /></button>
           <button class="r act" (click)="changePassword()"><ion-icon name="lock-closed-outline" /><div class="grow"><div class="v">Change password</div></div><ion-icon name="chevron-forward-outline" class="chev" /></button>
         </section>
+
+        @if (isSchoolAdmin()) {
+          <div class="tq-section-title">School</div>
+          <section class="tq-card rows">
+            <div class="r logo"><img [src]="auth.logoUrl() || 'brand/logo-techqivik.png'" alt="School logo" />
+              <div class="grow"><div class="k">School profile logo</div><div class="v small">{{ auth.logoUrl() ? 'Shown on the home screen, menu and report cards.' : 'No logo yet — the default logo is shown.' }}</div></div></div>
+            <input #logoFile type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="pickLogo($event)" />
+            <button class="r act" (click)="logoFile.click()" [disabled]="logoBusy()"><ion-icon name="image-outline" /><div class="grow"><div class="v">{{ logoBusy() ? 'Saving…' : auth.logoUrl() ? 'Edit logo' : 'Upload logo' }}</div></div><ion-icon name="chevron-forward-outline" class="chev" /></button>
+            @if (auth.logoUrl()) { <button class="r act del" (click)="removeLogo()" [disabled]="logoBusy()"><ion-icon name="trash-outline" /><div class="grow"><div class="v">Remove logo</div></div></button> }
+          </section>
+        }
 
         @if (isFamily()) {
           <div class="tq-section-title">Learning</div>
@@ -97,6 +109,9 @@ import { initials, roleLabel } from '../../core/format';
     .app { margin-top: 10px; font-weight: 650; font-size: 14px; }
     .tag { font-size: 12.5px; color: var(--tq-muted); margin-top: 2px; }
     .signout { margin-top: 20px; }
+    .logo img { width: 56px; height: 56px; border-radius: 50%; object-fit: contain; background: #fff; border: 1px solid var(--tq-border); flex: none; }
+    .v.small { font-size: 13px; font-weight: 500; color: var(--tq-muted); }
+    .del .v, .del ion-icon { color: #c53030 !important; } .del ion-icon { background: #fdecec !important; }
   `,
 })
 export class ProfilePage {
@@ -112,6 +127,27 @@ export class ProfilePage {
     denied: 'Blocked – allow notifications for this app in your phone Settings',
     unavailable: 'Not available in this app version (install the latest APK)',
   } as Record<string, string>)[this.push.state()]);
+  /** School admins (also Principal / Correspondent) can change the school logo; teachers and parents cannot. */
+  protected isSchoolAdmin = computed(() => this.auth.user()?.role === 'SCHOOL_ADMIN');
+  protected logoBusy = signal(false);
+  async pickLogo(ev: Event) {
+    const input = ev.target as HTMLInputElement, file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try { await this.saveLogo(await logoToJpeg(file)); } catch (e) { this.ui.error(e); }
+  }
+  async removeLogo() {
+    if (!(await this.ui.confirm('Remove logo', 'Remove the school logo? The default logo will be shown instead.', 'Remove'))) return;
+    await this.saveLogo('');
+  }
+  private async saveLogo(logoUrl: string) {
+    this.logoBusy.set(true);
+    try {
+      await this.api.patch('/school/profile', { logoUrl });
+      await this.auth.refreshTenant();
+      this.ui.toast(logoUrl ? 'School logo updated' : 'School logo removed', 'success');
+    } catch (e) { this.ui.error(e); } finally { this.logoBusy.set(false); }
+  }
   async enablePush() {
     const st = await this.push.start(true);
     if (st === 'denied') this.ui.toast('Notifications are blocked. Open phone Settings → Apps → Smart School AI → Notifications and allow them.', 'danger');
@@ -162,7 +198,7 @@ export class ProfilePage {
   protected tagline = TAGLINE;
   protected version = APP_VERSION;
   protected ini = computed(() => initials(this.auth.user()?.name));
-  protected role = computed(() => roleLabel(this.auth.user()?.role));
+  protected role = computed(() => roleLabel(this.auth.user()?.accountRole || this.auth.user()?.role));
 
   async signOut() {
     if (await this.ui.confirm('Sign out?', 'You will need your email and password to sign in again.', 'Sign out')) this.auth.logout();

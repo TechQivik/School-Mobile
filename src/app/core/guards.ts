@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { findModule } from './modules';
 
 // Note: inject() must run before any `await`, so services are grabbed first.
 
@@ -26,6 +27,16 @@ export const schoolGuard: CanActivateFn = async () => {
   if (!user) return router.parseUrl('/login');
   if (auth.user()?.subscriptionExpired) return router.parseUrl('/billing'); // plan over: only Plan & billing
   return user.role !== 'SUPER_ADMIN' ? true : router.parseUrl('/admin');
+};
+
+/** A module screen opened by its address: closed when the role's settings take away View (menus already hide it). */
+export const moduleViewGuard: CanActivateFn = async (route) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!(await auth.restore())) return router.parseUrl('/login');
+  const key = findModule(route.paramMap.get('key'))?.moduleKey;
+  const rights = key ? auth.permissions()?.[key] : undefined;
+  return Array.isArray(rights) && !rights.includes('view') ? router.parseUrl(auth.homeUrl()) : true;
 };
 
 /** Plan & billing: the School Admin, also when the plan has expired. */

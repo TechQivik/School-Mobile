@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonButton, IonContent, IonIcon, IonInput, IonInputPasswordToggle, IonSpinner, NavController } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
+import { ApiService } from '../../core/api.service';
+import { UiService } from '../../core/ui.service';
 import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
 
 @Component({
@@ -43,6 +45,8 @@ import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
             @if (error()) {
               <div class="error" role="alert"><ion-icon name="alert-circle-outline" />{{ error() }}</div>
             }
+
+            <div class="forgot"><button type="button" (click)="forgot()" [disabled]="busy()">Forgot password?</button></div>
 
             <ion-button class="tq-btn tq-btn-gradient submit" expand="block" type="submit" [disabled]="busy()">
               @if (busy()) { <ion-spinner name="crescent" /> <span class="ml">Signing in…</span> } @else { Sign in }
@@ -98,6 +102,8 @@ import { APP_NAME, APP_VERSION, COMPANY, TAGLINE } from '../../core/config';
     .secure { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center; }
     .secure ion-icon { color: var(--tq-green); font-size: 15px; flex: 0 0 15px; }
     footer { margin-top: 22px; text-align: center; font-size: 12px; color: #94a3b8; }
+    .forgot { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+    .forgot button { background: none; border: 0; color: var(--tq-primary, #1447e6); font-weight: 650; font-size: 13.5px; padding: 6px 0; }
     .ver { margin-top: 4px; font-size: 11px; }
   `,
 })
@@ -105,6 +111,8 @@ export class LoginPage {
   private auth = inject(AuthService);
   private nav = inject(NavController);
   private router = inject(Router);
+  private api = inject(ApiService);
+  private ui = inject(UiService);
   protected appName = APP_NAME;
   protected company = COMPANY;
   protected tagline = TAGLINE;
@@ -118,6 +126,18 @@ export class LoginPage {
   ionViewWillEnter() {
     // e.g. "This school has been suspended…" or the maintenance message, after the server ended the session.
     if (this.auth.notice()) this.error.set(this.auth.notice());
+  }
+
+  /** Forgot password (sheet 24 Dec #50): a reset link is e-mailed (when the school's server sends e-mail) and the school office is told. */
+  async forgot() {
+    const v = await this.ui.form('Reset your password', [{ name: 'email', label: 'Your sign-in e-mail', type: 'email', value: this.email.trim() }], 'Send', 'We will send a link to choose a new password.');
+    if (!v) return;
+    const email = String(v['email'] || '').trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return this.ui.toast('Please enter a valid email address.', 'danger');
+    try {
+      const r = await this.api.post('/auth/forgot-password', { email });
+      await this.ui.alert('Check your e-mail', r?.message || 'If this e-mail is registered, a reset link has been sent.');
+    } catch (e) { this.ui.error(e); }
   }
 
   async submit() {

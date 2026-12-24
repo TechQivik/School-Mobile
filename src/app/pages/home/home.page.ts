@@ -187,7 +187,7 @@ export class HomePage {
 
   protected firstName = computed(() => (this.auth.user()?.name || '').split(' ')[0]);
   protected hello = computed(() => greeting());
-  protected role = computed(() => roleLabel(this.auth.user()?.role));
+  protected role = computed(() => roleLabel(this.auth.user()?.accountRole || this.auth.user()?.role));
   protected userInitials = computed(() => initials(this.auth.user()?.name));
 
   protected tiles = computed(() => {

@@ -32,6 +32,15 @@ import { chipClass, initials, tint } from '../../core/format';
     <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="reload($event)"><ion-refresher-content /></ion-refresher>
       <div class="tq-page">
+        @if (lowStock().length) {
+          <a class="lowstock tq-card" routerLink="/m/inventory">
+            <ion-icon name="warning-outline" />
+            <div class="grow"><b>Low stock alert · {{ lowStock().length }} item{{ lowStock().length === 1 ? '' : 's' }}</b>
+              @for (i of lowStock().slice(0, 4); track i._id) { <small>{{ i.name }}: {{ i.quantity }}{{ i.unit ? ' ' + i.unit : '' }} left (min {{ i.minStock }})</small> }
+              @if (lowStock().length > 4) { <small>+ {{ lowStock().length - 4 }} more</small> }</div>
+            <ion-icon name="chevron-forward" />
+          </a>
+        }
         @if ((mod?.filters?.length && isStaff) || listActs().length) {
           <div class="filters">
             @for (fl of mod!.filters || []; track fl.key) {
@@ -96,6 +105,11 @@ import { chipClass, initials, tint } from '../../core/format';
     </ion-content>
   `,
   styles: `
+    .lowstock { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 12px; border: 1px solid #f5c2c2; background: #fffafa; color: #b42318; text-decoration: none; }
+    .lowstock > ion-icon:first-child { font-size: 22px; flex: none; }
+    .lowstock b { display: block; font-size: 14px; margin-bottom: 2px; }
+    .lowstock small { display: block; color: #64748b; font-size: 12px; }
+    .lowstock .grow { flex: 1; min-width: 0; }
     .pic { object-fit: cover; padding: 0; }
     .title.unread { font-weight: 800; color: var(--tq-blue); }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
@@ -128,6 +142,8 @@ export class ModuleListPage {
   protected familyTabs = computed(() => this.mod?.key === 'notifications' && ['PARENT', 'STUDENT'].includes(this.auth.user()?.role || ''));
 
   protected items = signal<any[]>([]);
+  /** Notifications page (school admin): inventory items at or below their minimum stock. */
+  protected lowStock = signal<any[]>([]);
   protected loading = signal(false);
   protected error = signal('');
   protected total = signal(0);
@@ -163,7 +179,7 @@ export class ModuleListPage {
     // Bulk CSV upload (same modules and CSV as the website) – people who can add records.
     if (m && BULK_KEYS.has(m.key) && can(role, perms, m, 'create')) out.push({ key: 'bulk-csv', label: 'Bulk upload', icon: 'cloud-upload-outline' });
     if (!m?.listActions) return out;
-    if (m.listActions.includes('cert-bulk') && role === 'SCHOOL_ADMIN' && can(role, perms, m, 'create')) out.push({ key: 'cert-bulk', label: 'Bulk generate', icon: 'copy-outline' });
+    if (m.listActions.includes('cert-bulk') && role === 'SCHOOL_ADMIN' && can(role, perms, m, 'create')) out.push({ key: 'cert-bulk', label: 'Generate for many', icon: 'copy-outline' });
     if (m.listActions.includes('cert-bulk-pdf') && can(role, perms, m, 'view')) out.push({ key: 'cert-bulk-pdf', label: 'Bulk PDF', icon: 'download-outline' });
     if (m.listActions.includes('low-stock') && can(role, perms, m, 'view')) out.push({ key: 'low-stock', label: 'Low stock', icon: 'alert-circle-outline' });
     return out;
@@ -188,10 +204,22 @@ export class ModuleListPage {
     if (!type) return;
     try {
       if (key === 'cert-bulk') {
-        const v = await this.ui.form('Bulk generate', [{ name: 'remark', label: 'Purpose / remarks (optional)' }, { name: 'issuedOn', label: 'Issue date', type: 'date', value: new Date().toISOString().slice(0, 10) }],
-          'Generate', 'One certificate for every active student in the class.');
+        // Whole class, or tick several students of the class (sheet 24 Dec #55)
+        const scope = await this.ui.choose('Generate for', [{ text: 'Choose students', value: 'pick' }, { text: 'Whole class', value: 'all' }]);
+        if (!scope) return;
+        let studentIds: string[] = [];
+        if (scope === 'pick') {
+          const kids = (await this.api.get('/school/students', { classId, status: 'ACTIVE', limit: 100 })).data.items || [];
+          if (!kids.length) return this.ui.toast('No active students in this class.', 'danger');
+          const ticked = await this.ui.pickMany('Choose students', kids.map((k: any) => ({ text: `${k.name}${k.admissionNo ? ' (' + k.admissionNo + ')' : ''}`, value: String(k._id) })), 'Next');
+          if (!ticked) return;
+          if (!ticked.length) return this.ui.toast('Tick at least one student.', 'danger');
+          studentIds = ticked;
+        }
+        const v = await this.ui.form('Generate certificates', [{ name: 'remark', label: 'Purpose / remarks (optional)' }, { name: 'issuedOn', label: 'Issue date', type: 'date', value: new Date().toISOString().slice(0, 10) }],
+          'Generate', studentIds.length ? `One certificate for each of the ${studentIds.length} chosen student(s).` : 'One certificate for every active student in the class.');
         if (!v) return;
-        const r = await this.api.post('/school/certificates/bulk', { classId, type, ...(v['remark'] ? { remark: v['remark'] } : {}), ...(v['issuedOn'] ? { issuedOn: v['issuedOn'] } : {}) });
+        const r = await this.api.post('/school/certificates/bulk', { classId, type, ...(studentIds.length ? { studentIds } : {}), ...(v['remark'] ? { remark: v['remark'] } : {}), ...(v['issuedOn'] ? { issuedOn: v['issuedOn'] } : {}) });
         await this.ui.toast(r?.message || 'Certificates generated', 'success');
         this.load(true);
       } else {
@@ -226,6 +254,8 @@ export class ModuleListPage {
 
   async load(reset: boolean) {
     if (!this.mod) return this.error.set('Unknown module.');
+    if (reset && this.mod.key === 'notifications' && this.auth.user()?.role === 'SCHOOL_ADMIN' && this.auth.modules().has('INVENTORY') && (this.auth.permissions()?.['INVENTORY'] || ['view']).includes('view'))
+      this.api.get('/school/inventory/low-stock').then((r) => this.lowStock.set(r.data?.items || [])).catch(() => this.lowStock.set([]));
     if (reset) this.page = 1;
     const query = { page: this.page, limit: 20, q: this.q, ...Object.fromEntries(Object.entries(this.filter()).filter(([, v]) => v)) };
     // Show the last loaded list straight away, then refresh it quietly.

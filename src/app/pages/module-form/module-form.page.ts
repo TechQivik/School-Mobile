@@ -199,7 +199,7 @@ import { FamilyService } from '../../core/family.service';
                       @if (pickStudents() === null) { <div class="muted">Loading students…</div> }
                       @else if (!pickStudents()!.length) { <div class="muted">No students in this class.</div> }
                       @for (st of pickStudents() || []; track st._id) {
-                        <label class="tick"><input type="checkbox" [checked]="isPicked(f.key, st._id)" (change)="togglePick(f, st._id)" /> {{ studentLabel(st) }}</label>
+                        <label class="tick" [class.off]="takenByOther(f.key, st)"><input type="checkbox" [checked]="isPicked(f.key, st._id)" [disabled]="takenByOther(f.key, st)" (change)="togglePick(f, st._id)" /> {{ studentLabel(st) }}@if (takenByOther(f.key, st)) { <small> · mapped to another parent</small> }</label>
                       }
                     </div>
                   }
@@ -503,6 +503,10 @@ export class ModuleFormPage {
       this.pickStudents.set([]);
     }
   }
+  /** Parents: a student already mapped to another parent cannot be picked (the server refuses it too). */
+  protected takenByOther(key: string, st: any) {
+    return this.mod?.key === 'parents' && !this.isPicked(key, st._id) && (st.parentIds || []).some((id: any) => String(id) !== String(this.editId || ''));
+  }
   protected isPicked(key: string, id: string) {
     return (this.model[key] || []).map(String).includes(String(id));
   }
@@ -567,7 +571,8 @@ export class ModuleFormPage {
   /** Subjects offered for homework / exams follow the chosen class. */
   protected refOptions(f: Field) {
     const list = this.refs()[f.ref!] || [];
-    if (f.ref === 'subjects' && this.mod?.key === 'homework' && this.model['classId']) return list.filter((x: any) => !x.classId || String(x.classId) === String(this.model['classId']));
+    // Homework: only the subjects mapped to the chosen class (sheet 24 Dec #33)
+    if (f.ref === 'subjects' && this.mod?.key === 'homework') return this.model['classId'] ? list.filter((x: any) => String(x.classId?._id || x.classId || '') === String(this.model['classId'])) : [];
     return list;
   }
 
@@ -654,6 +659,7 @@ export class ModuleFormPage {
     }
     for (const f of this.fields) if (f.type === 'checkbox') this.model[f.key] = false;
     for (const f of this.fields) if (f.type === 'lines' || f.type === 'multiref' || f.type === 'studentsMulti' || f.type === 'invoiceStudents' || f.type === 'chips') this.model[f.key] = [];
+    if (this.mod?.defaults) Object.assign(this.model, this.mod.defaults);
     if (this.mod?.key === 'extra-sessions') Object.assign(this.model, { category: 'ACADEMIC', status: 'ACTIVE' });
     if (this.mod?.key === 'visitors') this.model['status'] = 'EXPECTED';
     if (this.mod?.key === 'groups') this.model['isActive'] = true;

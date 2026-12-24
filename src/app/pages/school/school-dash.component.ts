@@ -1,8 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CountUpDirective } from '../shared/count-up.directive';
 import { IonIcon } from '@ionic/angular';
 import { formatValue } from '../../core/modules';
+import { AuthService } from '../../core/auth.service';
+
+/** Dashboard block → module whose View right it needs (a Principal / Correspondent may have some switched off). */
+const BLOCK_MODULE: Record<string, string> = { people: 'STUDENTS', teachers: 'TEACHERS', parents: 'PARENTS', attendance: 'STUDENT_ATTENDANCE', staffAttendance: 'STAFF_ATTENDANCE', fees: 'FEES', leaves: 'LEAVE', admissions: 'ADMISSIONS', lowStock: 'INVENTORY', events: 'EVENTS', exams: 'EXAMS', meetings: 'MEETINGS' };
 
 const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 
@@ -63,21 +67,44 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
       }
 
       <!-- attendance -->
-      @if (d.attendance; as a) {
-        <div class="tq-section-title">Attendance today</div>
-        <a class="tq-card box" routerLink="/attendance">
-          <div class="frow">
-            <div><small>Present</small><b class="ok">{{ a.today.present }}</b></div>
-            <div><small>Absent</small><b class="bad">{{ a.today.absent }}</b></div>
-            @if (a.today.partial) { <div><small>One session</small><b>{{ a.today.partial }}</b></div> }
-            <div><small>Classes marked</small><b>{{ a.today.classesMarked }} / {{ a.today.classes }}</b></div>
-          </div>
-          <div class="chart" aria-label="Attendance in the last 7 days">
-            @for (x of a.last7Days; track x.date) {
-              <div class="col"><span class="cv att" [style.height.%]="x.percentage ?? 0"></span><small>{{ day(x.date) }}</small></div>
-            }
-          </div>
-        </a>
+      @if (d.attendance || d.staffAttendance) {
+        <!-- Students / Staff tabs (sheet 24 Dec #58) -->
+        <div class="tq-section-title atthead">Attendance today
+          @if (d.attendance && d.staffAttendance) {
+            <span class="atabs"><button type="button" [class.on]="attTab() === 'STUDENT'" (click)="attTab.set('STUDENT')">Students</button><button type="button" [class.on]="attTab() === 'STAFF'" (click)="attTab.set('STAFF')">Staff</button></span>
+          }
+        </div>
+        @if ((attTab() === 'STAFF' && d.staffAttendance) || !d.attendance) {
+          @if (d.staffAttendance; as a) {
+            <a class="tq-card box" routerLink="/attendance/staff">
+              <div class="frow">
+                <div><small>Present</small><b class="ok">{{ a.today.present }}</b></div>
+                <div><small>Absent</small><b class="bad">{{ a.today.absent }}</b></div>
+                @if (a.today.partial) { <div><small>One session</small><b>{{ a.today.partial }}</b></div> }
+                <div><small>Staff marked</small><b>{{ a.today.marked }} / {{ a.today.staff }}</b></div>
+              </div>
+              <div class="chart" aria-label="Staff attendance in the last 7 days">
+                @for (x of a.last7Days; track x.date) {
+                  <div class="col"><span class="cv att staff" [style.height.%]="x.percentage ?? 0"></span><small>{{ day(x.date) }}</small></div>
+                }
+              </div>
+            </a>
+          }
+        } @else if (d.attendance; as a) {
+          <a class="tq-card box" routerLink="/attendance">
+            <div class="frow">
+              <div><small>Present</small><b class="ok">{{ a.today.present }}</b></div>
+              <div><small>Absent</small><b class="bad">{{ a.today.absent }}</b></div>
+              @if (a.today.partial) { <div><small>One session</small><b>{{ a.today.partial }}</b></div> }
+              <div><small>Classes marked</small><b>{{ a.today.classesMarked }} / {{ a.today.classes }}</b></div>
+            </div>
+            <div class="chart" aria-label="Attendance in the last 7 days">
+              @for (x of a.last7Days; track x.date) {
+                <div class="col"><span class="cv att" [style.height.%]="x.percentage ?? 0"></span><small>{{ day(x.date) }}</small></div>
+              }
+            </div>
+          </a>
+        }
       }
 
       <!-- to do -->
@@ -113,6 +140,11 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
     }
   `,
   styles: `
+    .atthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .atabs { display: inline-flex; background: #eef2f9; border-radius: 999px; padding: 3px; }
+    .atabs button { border: 0; background: none; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: #475569; }
+    .atabs button.on { background: #fff; color: var(--tq-primary, #1447e6); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
+    .cv.att.staff { background: linear-gradient(180deg, #34d399, #059669); }
     :host { display: block; margin-top: 14px; }
     .plan { display: flex; align-items: center; gap: 12px; padding: 14px; text-decoration: none; color: var(--tq-text); }
     .pi { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: #eef3ff; color: var(--tq-blue); }
@@ -151,8 +183,20 @@ const inr = (n: number | null | undefined) => '₹' + Math.round(n || 0).toLocal
   `,
 })
 export class SchoolDashComponent {
-  readonly d = input<any>(null);
+  private auth = inject(AuthService);
+  /** GET /school/dashboard as sent by the server (blocks follow the plan). */
+  readonly data = input<any>(null, { alias: 'd' });
+  /** Only the blocks this login may view (the role's View right per module). */
+  protected d = computed(() => {
+    const d = this.data();
+    if (!d) return d;
+    const can = this.auth.viewable();
+    const out = { ...d };
+    for (const [block, mod] of Object.entries(BLOCK_MODULE)) if (out[block] !== undefined && !can.has(mod)) delete out[block];
+    return out;
+  });
   readonly admin = input(true);
+  protected attTab = signal<'STUDENT' | 'STAFF'>('STUDENT');
   protected fmt = formatValue;
   protected inr = inr;
   protected pct = (a: number, b: number) => (b ? Math.min(100, (a / b) * 100) : 0);

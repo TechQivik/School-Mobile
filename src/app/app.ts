@@ -155,7 +155,7 @@ export class App {
     });
   }
 
-  protected role = computed(() => roleLabel(this.auth.user()?.role));
+  protected role = computed(() => roleLabel(this.auth.user()?.accountRole || this.auth.user()?.role));
   protected userInitials = computed(() => initials(this.auth.user()?.name));
 
   protected main = computed<Link[]>(() => {

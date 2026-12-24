@@ -2,7 +2,7 @@
  * Bulk CSV upload – same columns, name matching and checks as the website's "Bulk upload",
  * so one CSV works on both. Columns come from the website (School-Frontend moduleConfig).
  */
-import { capWords, classLabel } from './modules';
+import { EXTRA_CATEGORIES, EXTRA_LEVELS, capWords, classLabel } from './modules';
 
 /** [key, label, type, options | ref source | sub-columns, '*' when required] */
 export type BulkField = [string, string, string, any, string];
@@ -22,6 +22,9 @@ export const BULK_CFG: Record<string, { post: string; branch: 'pick' | 'none' }>
   'fee-invoices': { post: '/school/fee-invoices', branch: 'none' },
   transport: { post: '/school/transport-routes', branch: 'pick' },
   inventory: { post: '/school/inventory', branch: 'pick' },
+  // sheet 24 Dec #57
+  'extra-curricular': { post: '/school/extra-curricular', branch: 'none' },
+  events: { post: '/school/events', branch: 'pick' },
 };
 export const BULK_KEYS = new Set(Object.keys(BULK_CFG));
 
@@ -35,6 +38,13 @@ const ATT: BulkField[] = [
 ];
 BULK_FIELDS['student-attendance'] = ATT;
 BULK_FIELDS['staff-attendance'] = ATT.filter((f) => f[0] !== 'classId');
+// Extra curricular: one row per student (admission no or exact name); Events / holidays
+BULK_FIELDS['extra-curricular'] = [['studentId', 'Student (admission no or name)', 'ref', 'students-all', '*'], ['activity', 'Activity / event', 'text', null, '*'],
+  ['category', 'Category', 'select', EXTRA_CATEGORIES, ''],
+  ['level', 'Level', 'select', EXTRA_LEVELS, ''],
+  ['position', 'Position / award', 'text', null, ''], ['achievement', 'Achievement details', 'text', null, ''], ['date', 'Date (YYYY-MM-DD)', 'date', null, ''], ['remarks', 'Remarks', 'text', null, '']];
+BULK_FIELDS['events'] = [['name', 'Event / holiday name', 'text', null, '*'], ['type', 'Type', 'select', [['EVENT', 'Event'], ['HOLIDAY', 'Holiday']], '*'], ['date', 'Date (YYYY-MM-DD)', 'date', null, '*'],
+  ['endDate', 'To date (YYYY-MM-DD)', 'date', null, ''], ['description', 'Description', 'text', null, '']];
 export const isAttendanceKey = (k: string) => k === 'student-attendance' || k === 'staff-attendance';
 export function validAttendanceDate(d: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
@@ -134,6 +144,13 @@ function match(raw: string, src: string, lists: Record<string, any[]>): string {
   const hits = items.filter((x) => String(s.label(x)).trim().toLowerCase() === raw.toLowerCase());
   if (hits.length === 1) return String(val(hits[0]));
   if (hits.length > 1) throw new Error(`"${raw}" matches multiple ${src}; use its ID instead.`);
+  if (src.startsWith('students')) {   // students: admission number, then plain name
+    const v = raw.trim().toLowerCase();
+    let more = items.filter((x) => String(x.admissionNo || '').trim().toLowerCase() === v);
+    if (!more.length) more = items.filter((x) => String(x.name || '').trim().toLowerCase() === v);
+    if (more.length === 1) return String(val(more[0]));
+    if (more.length > 1) throw new Error(`"${raw}" matches several students; use the admission number.`);
+  }
   throw new Error(`"${raw}" was not found in ${src}. Use an exact name or ID.`);
 }
 

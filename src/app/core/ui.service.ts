@@ -23,6 +23,18 @@ export class UiService {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x ?? '').trim()]));
   }
 
+  /** Tick several options (checkbox list). Returns the ticked values, or null when cancelled. */
+  async pickMany(header: string, options: { text: string; value: string; checked?: boolean }[], okText = 'OK', message?: string): Promise<string[] | null> {
+    const a = await this.alertCtrl.create({
+      header, message, cssClass: 'tq-form-alert',
+      inputs: options.map((o) => ({ type: 'checkbox' as const, label: o.text, value: o.value, checked: !!o.checked })),
+      buttons: [{ text: 'Cancel', role: 'cancel' }, { text: okText, role: 'confirm' }],
+    });
+    await a.present();
+    const r = await a.onDidDismiss();
+    return r.role === 'confirm' ? ((r.data?.values as string[]) || []) : null;
+  }
+
   /** Pick one option from a bottom sheet. Returns the chosen value, or null. */
   async choose<T = string>(header: string, options: { text: string; value: T; role?: 'destructive' }[]): Promise<T | null> {
     return new Promise<T | null>(async (resolve) => {

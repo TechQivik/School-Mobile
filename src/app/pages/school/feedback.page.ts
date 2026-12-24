@@ -39,19 +39,22 @@ const STATUS: Record<string, string> = { OPEN: 'Open', REVIEWED: 'Reviewed', RES
                 </select>
               </label>
             }
-            <div class="lbl">Category
-              <div class="pick">@for (c of cats; track c[0]) { <button class="chip" [class.on]="cat() === c[0]" (click)="cat.set(c[0])">{{ c[1] }}</button> }</div>
+            <div class="lbl">Rate each area <small class="muted">Tap a tab, give stars and a remark. Rate as many as you like.</small>
+              <div class="pick">@for (c of cats; track c[0]) { <button class="chip" [class.on]="cat() === c[0]" (click)="cat.set(c[0])">{{ c[1] }}@if (rates()[c[0]].rating) { · {{ rates()[c[0]].rating }}★ }</button> }</div>
             </div>
-            <div class="lbl">Rating
-              <div class="stars" role="radiogroup" aria-label="Rating">
-                @for (n of [1, 2, 3, 4, 5]; track n) { <button [class.on]="n <= rating()" (click)="rating.set(n)" [attr.aria-label]="n + ' of 5'">★</button> }
-                <span>{{ ratingText() }}</span>
+            <div class="ratebox">
+              <div class="stars" role="radiogroup" [attr.aria-label]="catText(cat()) + ' rating'">
+                <b>{{ catText(cat()) }}</b>
+                @for (n of [1, 2, 3, 4, 5]; track n) { <button [class.on]="n <= rates()[cat()].rating" (click)="setRate(cat(), n)" [attr.aria-label]="n + ' of 5'">★</button> }
+                <span>{{ rates()[cat()].rating ? words[rates()[cat()].rating] : 'Not rated' }}</span>
               </div>
+              <textarea class="sel ta sm" maxlength="500" rows="2" [placeholder]="'Remarks about ' + catText(cat()).toLowerCase() + ' (optional)'" [value]="rates()[cat()].remark" (input)="setRemark(cat(), $any($event.target).value)"></textarea>
             </div>
-            <label class="lbl">Subject <input class="sel" maxlength="120" placeholder="Briefly describe your feedback" [value]="subject()" (input)="subject.set($any($event.target).value)" /></label>
-            <label class="lbl">Details <textarea class="sel ta" maxlength="2000" rows="4" placeholder="Tell us what went well or what could be better" [value]="message()" (input)="message.set($any($event.target).value)"></textarea></label>
+            <small class="muted">{{ ratedText() || 'No area rated yet.' }}</small>
+            <label class="lbl">Subject (optional) <input class="sel" maxlength="120" placeholder="Briefly describe your feedback" [value]="subject()" (input)="subject.set($any($event.target).value)" /></label>
+            <label class="lbl">Overall comments (optional) <textarea class="sel ta" maxlength="2000" rows="3" placeholder="Anything else the school should know" [value]="message()" (input)="message.set($any($event.target).value)"></textarea></label>
             <button class="btn" [disabled]="busy() || !valid()" (click)="send()">{{ busy() ? 'Sending…' : 'Send feedback' }}</button>
-            @if (!valid() && (subject() || message())) { <small class="muted">Subject at least 3 characters, details at least 10.</small> }
+
           </section>
         }
 
@@ -66,13 +69,19 @@ const STATUS: Record<string, string> = { OPEN: 'Open', REVIEWED: 'Reviewed', RES
           <div class="tq-card item">
             <div class="top">
               <span class="tq-chip" [class]="'tq-chip ' + (it.status === 'RESOLVED' ? 'green' : it.status === 'OPEN' ? 'amber' : 'blue')">{{ st(it.status) }}</span>
-              <span class="rate">{{ '★'.repeat(it.rating) }}<i>{{ '★'.repeat(5 - it.rating) }}</i></span>
+              <span class="rate">{{ '★'.repeat(it.rating) }}<i>{{ '★'.repeat(5 - it.rating) }}</i>@if (it.ratings?.length > 1) { <small>avg</small> }</span>
             </div>
             <div class="subj">{{ it.subject }}</div>
-            <p class="msg">{{ it.message }}</p>
-            <div class="meta">{{ catText(it.category) }}@if (isAdmin) { · {{ it.reporterUserId?.name || 'Unknown' }} ({{ roleText(it.reporterRole) }}) }@if (it.studentId?.name) { · {{ name(it.studentId.name) }} } · {{ date(it.createdAt) }}</div>
+            @if (it.ratings?.length) {
+              <div class="parts">@for (r of it.ratings; track r.category) {
+                <div class="part"><b>{{ catText(r.category) }}</b><span class="rate">{{ '★'.repeat(r.rating) }}<i>{{ '★'.repeat(5 - r.rating) }}</i></span>@if (r.remark) { <small>{{ r.remark }}</small> }</div>
+              }</div>
+            }
+            @if (it.message) { <p class="msg">{{ it.message }}</p> }
+            <div class="meta">@if (!it.ratings?.length) { {{ catText(it.category) }} · }@if (isAdmin) { {{ it.reporterUserId?.name || 'Unknown' }} ({{ roleText(it.reporterRole) }}) }@if (it.studentId?.name) { · {{ name(it.studentId.name) }} } · {{ date(it.createdAt) }}</div>
             @if (it.adminReply) { <div class="reply"><b>School reply</b>{{ it.adminReply }}</div> }
-            @if (isAdmin) { <button class="btn alt sm" (click)="review(it)">{{ it.status === 'OPEN' ? 'Reply' : 'Update reply' }}</button> }
+            @if (isAdmin && it.status !== 'RESOLVED') { <button class="btn alt sm" (click)="review(it)">{{ it.status === 'OPEN' ? 'Reply' : 'Update reply' }}</button> }
+            @if (isAdmin && it.status === 'RESOLVED') { <small class="muted">Resolved – view only.</small> }
           </div>
         } @empty {
           @if (items() !== null) { <div class="tq-card tq-empty"><div class="ico"><ion-icon name="chatbubbles-outline" /></div><h3>No feedback yet</h3><p>{{ isAdmin ? 'Feedback from families and teachers appears here.' : 'Your feedback and the school’s replies appear here.' }}</p></div> }
@@ -94,6 +103,11 @@ const STATUS: Record<string, string> = { OPEN: 'Open', REVIEWED: 'Reviewed', RES
     .meta { font-size: 12px; color: var(--tq-muted); }
     .reply { background: #f0f7ff; border-radius: 12px; padding: 10px; font-size: 13.5px; display: grid; gap: 2px; } .reply b { font-size: 12px; color: var(--tq-primary, #1447e6); }
     .btn.sm { height: 38px; font-size: 14px; }
+    .ratebox { display: grid; gap: 8px; border: 1px solid var(--tq-border, #e3e9f3); border-radius: 14px; padding: 10px 12px; background: #fbfcfe; }
+    .ratebox .stars b { font-size: 14px; margin-right: 6px; } .ta.sm { min-height: 64px; }
+    .parts { display: grid; gap: 4px; background: #f8fafd; border-radius: 12px; padding: 8px 10px; }
+    .part { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 13px; } .part b { min-width: 74px; } .part small { width: 100%; color: #475569; }
+    .rate small { color: var(--tq-muted); font-size: 11px; margin-left: 4px; }
   `,
 })
 export class FeedbackPage {
@@ -110,14 +124,20 @@ export class FeedbackPage {
   protected err = signal('');
   protected busy = signal(false);
   protected cat = signal('ACADEMIC');
-  protected rating = signal(5);
+  /** Each category (tab) has its own stars + remark; only the rated ones are sent (sheet 24 Dec, mobile #8). */
+  private blank = () => Object.fromEntries(CATEGORIES.map(([k]) => [k, { rating: 0, remark: '' }])) as Record<string, { rating: number; remark: string }>;
+  protected rates = signal(this.blank());
+  protected words = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
   protected subject = signal('');
   protected message = signal('');
   protected f = { studentId: '' };
-  protected valid = computed(() => this.subject().trim().length >= 3 && this.message().trim().length >= 10 && (!this.needsStudent || !!this.f.studentId || this.children().length === 1));
-  protected ratingText = computed(() => ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'][this.rating()]);
+  protected rated = computed(() => CATEGORIES.filter(([k]) => this.rates()[k].rating > 0));
+  protected ratedText = computed(() => this.rated().map(([k, l]) => `${l} ${this.rates()[k].rating}★`).join(' · '));
+  protected valid = computed(() => this.rated().length > 0 && (!this.needsStudent || !!this.f.studentId || this.children().length === 1));
+  setRate(k: string, n: number) { this.rates.update((r) => ({ ...r, [k]: { ...r[k], rating: r[k].rating === n ? 0 : n } })); }
+  setRemark(k: string, v: string) { this.rates.update((r) => ({ ...r, [k]: { ...r[k], remark: v } })); }
   protected st = (s: string) => STATUS[s] || s;
-  protected catText = (c: string) => CATEGORIES.find(([k]) => k === c)?.[1] || c;
+  protected catText = (c: string) => CATEGORIES.find(([k]) => k === c)?.[1] || (c === 'GENERAL' ? 'Several areas' : c);
   protected roleText = (r: string) => ({ PARENT: 'Parent', STUDENT: 'Student', TEACHER: 'Teacher' } as Record<string, string>)[r] || r;
   protected date = (d: any) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
@@ -136,8 +156,9 @@ export class FeedbackPage {
     if (!this.valid()) return;
     this.busy.set(true);
     try {
-      const r = await this.api.post('/school/feedback', { category: this.cat(), rating: this.rating(), subject: this.subject().trim(), message: this.message().trim(), studentId: this.f.studentId || undefined });
-      this.subject.set(''); this.message.set(''); this.rating.set(5);
+      const r = await this.api.post('/school/feedback', { subject: this.subject().trim(), message: this.message().trim(), studentId: this.f.studentId || undefined,
+        ratings: this.rated().map(([k]) => ({ category: k, rating: this.rates()[k].rating, remark: this.rates()[k].remark.trim() })) });
+      this.subject.set(''); this.message.set(''); this.rates.set(this.blank()); this.cat.set('ACADEMIC');
       this.ui.toast(r.message || 'Feedback sent', 'success');
       await this.load();
     } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
@@ -145,7 +166,8 @@ export class FeedbackPage {
   async review(it: any) {
     const status = await this.ui.choose('Mark this feedback as', [{ text: 'Reviewed', value: 'REVIEWED' }, { text: 'Resolved', value: 'RESOLVED' }]);
     if (!status) return;
-    const v = await this.ui.form('Reply to the sender', [{ name: 'adminReply', label: 'Your reply *', value: it.adminReply || '' }], 'Send reply', `${it.subject} · ${it.rating}/5`);
+    const parts = (it.ratings || []).map((r: any) => `${this.catText(r.category)} ${r.rating}★${r.remark ? ' – ' + r.remark : ''}`).join('\n');
+    const v = await this.ui.form('Reply to the sender', [{ name: 'adminReply', label: 'Your reply *', value: it.adminReply || '' }], 'Send reply', `${it.subject} · ${it.rating}/5${parts ? '\n' + parts : ''}`);
     if (!v) return;
     if (!String(v['adminReply'] || '').trim()) return this.ui.toast('Add a reply before saving.', 'danger');
     try {

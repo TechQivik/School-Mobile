@@ -12,7 +12,7 @@ type Kind = 'STUDENT' | 'STAFF';
 type Ses = 'PRESENT' | 'ABSENT';
 /** One person's day: the whole-day choice plus forenoon (fn) and afternoon (an) sessions — same model as the website. */
 interface Mark { mode: Ses; fn: Ses; an: Ses; }
-interface Person { personId: string; name: string; idNo?: string; status: string | null; forenoon?: Ses | null; afternoon?: Ses | null; }
+interface Person { personId: string; name: string; idNo?: string; staffCategory?: string; status: string | null; forenoon?: Ses | null; afternoon?: Ses | null; }
 const whole = (m: Ses): Mark => ({ mode: m, fn: m, an: m });
 const kindOf = (x: Mark) => (x.fn === 'PRESENT' && x.an === 'PRESENT' ? 'PRESENT' : x.fn === 'ABSENT' && x.an === 'ABSENT' ? 'ABSENT' : 'PARTIAL');
 const TONE: Record<Ses, { fg: string; bg: string }> = { PRESENT: { fg: '#15803d', bg: '#e8f8ee' }, ABSENT: { fg: '#b91c1c', bg: '#fdecec' } };
@@ -46,9 +46,9 @@ const localToday = () => ymd(new Date());
           <div class="tq-card tq-empty"><div class="ico"><ion-icon name="lock-closed-outline" /></div><h3>No access</h3><p>Ask your school admin to tick “View” for attendance under User roles.</p></div>
         } @else {
           <div class="pick">
-            <button class="chip" [class.on]="tab() === 'mark'" (click)="tab.set('mark')">{{ canMark() ? 'Mark' : 'View' }}</button>
+            <button class="chip" [class.on]="tab() === 'mark'" (click)="tab.set('mark')">{{ canCreate() ? 'Mark' : 'View' }}</button>
             <button class="chip" [class.on]="tab() === 'summary'" (click)="tab.set('summary')">Summary</button>
-            @if (canMark()) { <a class="chip up" [routerLink]="kind() === 'STUDENT' ? '/m/student-attendance/import' : '/m/staff-attendance/import'"><ion-icon name="cloud-upload-outline" /> Bulk upload</a> }
+            @if (canCreate()) { <a class="chip up" [routerLink]="kind() === 'STUDENT' ? '/m/student-attendance/import' : '/m/staff-attendance/import'"><ion-icon name="cloud-upload-outline" /> Bulk upload</a> }
           </div>
 
           <section class="tq-card tq-pad controls">
@@ -59,10 +59,17 @@ const localToday = () => ymd(new Date());
                   @for (c of classes(); track c._id) { <option [value]="c._id" [selected]="c._id === classId()">{{ c.name }}{{ c.section ? ' – ' + c.section : '' }}</option> }
                 </select>
               </label>
-            } @else if (branches().length > 1) {
-              <label class="lbl">Branch
-                <select class="sel" (change)="branchId.set($any($event.target).value)">
-                  @for (b of branches(); track b._id) { <option [value]="b._id" [selected]="b._id === branchId()">{{ b.name }}</option> }
+            } @else {
+              @if (branches().length > 1) {
+                <label class="lbl">Branch
+                  <select class="sel" (change)="branchId.set($any($event.target).value)">
+                    @for (b of branches(); track b._id) { <option [value]="b._id" [selected]="b._id === branchId()">{{ b.name }}</option> }
+                  </select>
+                </label>
+              }
+              <label class="lbl">Staff category
+                <select class="sel" (change)="staffCat.set($any($event.target).value)">
+                  @for (c of staffCats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === staffCat()">{{ c[1] }}</option> }
                 </select>
               </label>
             }
@@ -90,7 +97,8 @@ const localToday = () => ymd(new Date());
               <span class="one">One session {{ counts().PARTIAL }}</span>
               @if (unmarked()) { <span class="nm">Not marked {{ unmarked() }}</span> }
             </div>
-            @if (sheet()?.marked) { <div class="ok">✓ Saved earlier for this day. Change and save again to update.</div> }
+            @if (sheet()?.locked) { <div class="warn lock"><ion-icon name="lock-closed-outline" /> Staff attendance older than {{ sheet()?.lockDays || 30 }} days is locked. You can view it but not change it.</div> }
+            @else if (sheet()?.marked) { <div class="ok">✓ Saved earlier for this day. Change and save again to update.</div> }
             @else if (canMark()) { <div class="warn">Not saved yet for this day. Tap “All present”, then change the ones who are absent.</div> }
             @if (canMark()) {
               <div class="bar"><span>{{ people().length }} {{ kind() === 'STUDENT' ? 'students' : 'staff' }}</span>
@@ -100,7 +108,7 @@ const localToday = () => ymd(new Date());
               <div class="row tq-card">
                 <div class="top">
                   <div class="tq-avatar" [style.background]="av(p.name).bg" [style.color]="av(p.name).fg">{{ ini(p.name) }}</div>
-                  <div class="grow"><div class="name">{{ p.name }}</div>@if (p.idNo) { <div class="sub">{{ kind() === 'STUDENT' ? 'Adm no' : 'Staff ID' }} {{ p.idNo }}</div> }</div>
+                  <div class="grow"><div class="name">{{ p.name }}</div>@if (p.idNo || p.staffCategory) { <div class="sub">@if (p.idNo) { {{ kind() === 'STUDENT' ? 'Adm no' : 'Staff ID' }} {{ p.idNo }} }@if (kind() === 'STAFF') { {{ p.idNo ? ' · ' : '' }}{{ p.staffCategory === 'OFFICE_STAFF' ? 'Office staff' : 'Teaching staff' }} }</div> }</div>
                 </div>
                 <div class="st" role="radiogroup" [attr.aria-label]="'Attendance for ' + p.name">
                   @for (k of modes; track k) {
@@ -121,13 +129,30 @@ const localToday = () => ymd(new Date());
                 }
               </div>
             }
-            @if (!canMark()) { <p class="note">You can view attendance but you do not have permission to mark it.</p> }
+            @if (!canMark() && !sheet()?.locked) { <p class="note">You can view attendance but you do not have permission to mark it.</p> }
+            @if (sheet()?.marked) {
+              <div class="hist tq-card">
+                <button type="button" class="htog" (click)="histOpen.set(!histOpen())"><ion-icon name="time-outline" />
+                  <span class="grow">Attendance history<small>Created {{ when(sheet()?.createdAt) }}@if (sheet()?.updatedAt && sheet()?.updatedAt !== sheet()?.createdAt) { · changed {{ when(sheet()?.updatedAt) }} }</small></span>
+                  <ion-icon [name]="histOpen() ? 'chevron-up-outline' : 'chevron-down-outline'" /></button>
+                @if (histOpen()) {
+                  @for (h of sheet()?.history || []; track $index) {
+                    <div class="hrow"><b>{{ h.action === 'CREATED' ? 'Created' : 'Edited' }}</b> {{ when(h.at) }}{{ h.byName ? ' by ' + h.byName : '' }}
+                      @if (h.action === 'UPDATED') { @if (h.changes?.length) { <div class="hch">@for (c of h.changes; track $index) { <span>{{ c.name || 'Someone' }}: {{ c.from }} → {{ c.to }}</span> }</div> } @else { <span class="sub"> (saved again, no change)</span> } }
+                    </div>
+                  } @empty { <div class="hrow sub">Only the created and last-changed time is kept for days saved before this update.</div> }
+                }
+              </div>
+            }
             <p class="note">Tap Present or Absent for the day. If the day was split, tap Forenoon or Afternoon to change that session.</p>
           } @else if (tab() === 'summary' && (people().length || sumPeople().length)) {
             @if (summary() === null) { <div class="tq-empty"><ion-spinner /></div> }
             @else {
               <div class="bar"><span>Attendance % counts forenoon + afternoon of every day marked</span></div>
-              <button class="btn alt pdf" (click)="downloadPdf()" [disabled]="pdfBusy()"><ion-icon name="download-outline" /> {{ pdfBusy() ? 'Making PDF…' : 'Download summary PDF' }}</button>
+              <div class="dl">
+                <button class="btn alt pdf" (click)="downloadPdf()" [disabled]="pdfBusy()"><ion-icon name="download-outline" /> {{ pdfBusy() ? 'Making PDF…' : 'PDF' }}</button>
+                <button class="btn alt pdf" (click)="downloadExcel()" [disabled]="xlsBusy()"><ion-icon name="grid-outline" /> {{ xlsBusy() ? 'Preparing…' : 'Excel' }}</button>
+              </div>
               @if (takenBy().length) { <div class="taken"><ion-icon name="person-circle-outline" /> Taken by {{ takenBy().join(', ') }}</div> }
               @for (p of sumList(); track p.personId; let i = $index) {
                 <div class="srow tq-card fx-up" [style.animation-delay]="(i < 12 ? i * 25 : 0) + 'ms'">
@@ -152,6 +177,14 @@ const localToday = () => ymd(new Date());
   styles: examStyles + `
     .controls { display: grid; gap: 10px; }
     .pdf { width: 100%; margin: 4px 0 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .dl { display: flex; gap: 10px; }
+    .lock { display: flex; align-items: center; gap: 8px; }
+    .hist { margin-top: 12px; padding: 4px 12px; }
+    .htog { width: 100%; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 10px 0; text-align: left; font-weight: 700; color: var(--tq-text, #0f1e3d); font-size: 14px; }
+    .htog small { display: block; font-weight: 500; color: #64748b; font-size: 12px; margin-top: 2px; }
+    .hrow { border-top: 1px solid #eef2f9; padding: 8px 0; font-size: 13px; }
+    .hch { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .hch span { background: #eef2f9; border-radius: 6px; padding: 2px 8px; font-size: 12px; }
     .lbl { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--tq-muted); }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
@@ -215,6 +248,11 @@ export class AttendancePage {
   protected saving = signal(false);
   protected err = signal('');
   protected pdfBusy = signal(false);
+  protected xlsBusy = signal(false);
+  protected histOpen = signal(false);
+  protected staffCat = signal('');
+  protected staffCats: [string, string][] = [['', 'All staff'], ['TEACHER', 'Teaching staff'], ['OFFICE_STAFF', 'Office staff']];
+  protected when = (v: any) => (v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
   /** What this login may see / mark (same rule as the website: the server's User roles setting wins). */
   private allowed(k: Kind, action: string) {
@@ -225,7 +263,9 @@ export class AttendancePage {
     return Array.isArray(p) ? p.includes(action) : true;
   }
   protected kinds = computed(() => (['STUDENT', 'STAFF'] as Kind[]).filter((k) => this.allowed(k, 'view')));
-  protected canMark = computed(() => this.allowed(this.kind(), 'create'));
+  protected canCreate = computed(() => this.allowed(this.kind(), 'create'));
+  /** Can change this day's sheet: needs Create, and staff days older than 30 days are locked. */
+  protected canMark = computed(() => this.canCreate() && !this.sheet()?.locked);
   protected people = computed<Person[]>(() => this.sheet()?.people || []);
   protected sumPeople = signal<Person[]>([]);
   protected takenBy = signal<string[]>([]);
@@ -241,6 +281,7 @@ export class AttendancePage {
   private who = computed<Record<string, string> | null>(() => {
     const q: Record<string, string> = {};
     if (this.kind() === 'STUDENT') { if (!this.classId()) return null; q['classId'] = this.classId(); return q; }
+    if (this.staffCat()) q['staffCategory'] = this.staffCat();
     if (this.auth.user()?.role !== 'SCHOOL_ADMIN') return q;
     if (!this.branchId()) return null;
     q['branchId'] = this.branchId();
@@ -304,7 +345,7 @@ export class AttendancePage {
     try {
       const q: any = { type: kind, from, to };
       if (kind === 'STUDENT') q.classId = who['classId'];
-      else if (who['branchId']) q.branchId = who['branchId'];
+      else { if (who['branchId']) q.branchId = who['branchId']; if (who['staffCategory']) q.staffCategory = who['staffCategory']; }
       const d = (await this.api.get('/school/attendance/summary', q)).data;
       this.sumPeople.set([...(d.people || [])].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))));
       this.takenBy.set((d.takenBy || []).map((t: any) => t.name).filter(Boolean));
@@ -328,6 +369,17 @@ export class AttendancePage {
       await this.files.saveBlob(blob, name, 'Attendance summary');
       this.ui.toast(`Saved ${name}`, 'success');
     } catch (e) { this.ui.error(e); } finally { this.pdfBusy.set(false); }
+  }
+  /** Summary as an Excel file (made by the server, same columns as the website). */
+  async downloadExcel() {
+    const who = this.who(); if (!who) return;
+    this.xlsBusy.set(true);
+    try {
+      const kind = this.kind();
+      const q = new URLSearchParams({ type: kind, from: this.from(), to: this.to(), ...(kind === 'STUDENT' ? { classId: who['classId'] } : { ...(who['branchId'] ? { branchId: who['branchId'] } : {}), ...(who['staffCategory'] ? { staffCategory: who['staffCategory'] } : {}) }) });
+      const name = await this.files.downloadAndOpen(`/school/attendance/summary.xlsx?${q}`, `${kind === 'STUDENT' ? 'Student' : 'Staff'}-attendance-${this.from()}-to-${this.to()}.xlsx`, 'Attendance summary');
+      this.ui.toast(`Saved ${name}`, 'success');
+    } catch (e) { this.ui.error(e); } finally { this.xlsBusy.set(false); }
   }
   protected sum(p: Person) { return this.summary()?.[p.personId] || { total: 0 }; }
 

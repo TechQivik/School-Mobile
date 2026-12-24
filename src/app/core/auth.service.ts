@@ -7,15 +7,32 @@ import { Preferences } from '@capacitor/preferences';
 import { ApiError, ApiService } from './api.service';
 
 export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
+/** The account's own role. Principal and Correspondent work as a School Admin with the rights the Super Admin gave them. */
+export type AccountRole = Role | 'PRINCIPAL' | 'CORRESPONDENT';
 export interface User {
   id: string;
   name: string;
   email: string;
+  /** Role the app works with (Principal / Correspondent → SCHOOL_ADMIN); their own limits come from /school/tenant permissions. */
   role: Role;
+  /** The account's own role, for titles ("Principal"). */
+  accountRole?: AccountRole;
   schoolId?: string | null;
   branchId?: string | null;
   /** School plan has run out: a School Admin can only open Plan & billing. */
   subscriptionExpired?: boolean;
+}
+
+const ROLE_TITLES: Record<string, string> = { SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', PRINCIPAL: 'Principal', CORRESPONDENT: 'Correspondent', TEACHER: 'Teacher', PARENT: 'Parent', STUDENT: 'Student' };
+/** Title of a login for headers and the profile ("Principal", "Teacher"…). */
+export const roleTitle = (u: User | null | undefined) => ROLE_TITLES[u?.accountRole || u?.role || ''] || '';
+
+/** Server user → app user: Principal and Correspondent use the School Admin screens (server: permissionRole). */
+export function appUser(u: any): User {
+  if (!u) return u;
+  const accountRole = (u.accountRole || u.role) as AccountRole;
+  const role = (accountRole === 'PRINCIPAL' || accountRole === 'CORRESPONDENT' ? 'SCHOOL_ADMIN' : u.permissionRole && u.permissionRole !== accountRole ? u.permissionRole : accountRole) as Role;
+  return { ...u, role, accountRole };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -65,19 +82,19 @@ export class AuthService {
       const savedMe = this.api.peek('/auth/me');
       const savedTenant = this.api.peek('/school/tenant');
       if (savedMe?.data?.user && (savedMe.data.user.role === 'SUPER_ADMIN' || savedTenant?.data)) {
-        this.user.set(savedMe.data.user);
+        this.user.set(appUser(savedMe.data.user));
         if (savedTenant?.data) this.applyTenant(savedTenant.data);
         this.refreshSession(); // in the background
-        return savedMe.data.user;
+        return this.user();
       }
       try {
         // who am I + school settings at the same time (not one after the other)
         const [r, tenant] = await Promise.all([this.api.get('/auth/me'), this.api.get('/school/tenant').catch(() => null)]);
-        this.user.set(r.data.user);
+        this.user.set(appUser(r.data.user));
         if (r.data.user.role === 'SUPER_ADMIN') await this.loadModules();
         else if (tenant?.data) this.applyTenant(tenant.data);
         else await this.loadModules();
-        return r.data.user;
+        return this.user();
       } catch (e) {
         if (e instanceof ApiError && [402, 403, 503].includes(e.status)) this.notice.set(e.message);
         if (e instanceof ApiError && e.status === 0) {
@@ -119,19 +136,20 @@ export class AuthService {
     if (!r.data?.token) throw new Error('Server did not return a mobile token. Update the backend.');
     await Preferences.set({ key: memo, value: r.data.user.role === 'SUPER_ADMIN' ? 'super-admin' : 'school' });
     await this.api.setToken(r.data.token);
-    this.user.set(r.data.user);
-    this.restored = Promise.resolve(r.data.user);
+    const user = appUser(r.data.user);
+    this.user.set(user);
+    this.restored = Promise.resolve(user);
     await this.loadModules();
     this.api.get('/auth/me').catch(() => {}); // saved on the phone so the next start is instant
-    return r.data.user;
+    return user;
   }
 
   /** Re-checks the saved session after a fast start (signed out elsewhere, plan changed, new permissions…). */
   private async refreshSession() {
     try {
       const [r, tenant] = await Promise.all([this.api.get('/auth/me'), this.api.get('/school/tenant').catch(() => null)]);
-      const before = this.user();
-      if (JSON.stringify(before) !== JSON.stringify(r.data.user)) this.user.set(r.data.user);
+      const before = this.user(), now = appUser(r.data.user);
+      if (JSON.stringify(before) !== JSON.stringify(now)) this.user.set(now);
       if (r.data.user.role === 'SUPER_ADMIN') return this.loadModules();
       if (tenant?.data) this.applyTenant(tenant.data);
     } catch (e) {
@@ -140,6 +158,11 @@ export class AuthService {
     }
   }
 
+  /** Reload school details (logo, modules, permissions) after a change in Settings. */
+  async refreshTenant() {
+    const tenant = await this.api.get('/school/tenant'); // saves clear the cache, so this is fresh
+    if (tenant?.data) this.applyTenant(tenant.data);
+  }
   private applyTenant(d: any) {
     const t = withIncluded(d.modules || [], d.permissions || null);
     this.modules.set(t.modules);
@@ -175,7 +198,7 @@ export class AuthService {
     this.expiring = true;
     try {
       const r = await this.api.get('/auth/me');
-      this.user.set(r.data.user);
+      this.user.set(appUser(r.data.user));
       if (r.data.user.subscriptionExpired) await this.nav.navigateRoot('/billing', { animated: false });
     } catch { /* blocked users are signed out by onBlocked */ } finally { this.expiring = false; }
   }
@@ -184,7 +207,7 @@ export class AuthService {
   async renewed(): Promise<void> {
     try {
       const r = await this.api.get('/auth/me');
-      this.user.set(r.data.user);
+      this.user.set(appUser(r.data.user));
       await this.loadModules();
     } catch { /* next start will fix it */ }
   }

@@ -3,7 +3,8 @@ import { IonSpinner } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 
-const TYPES: [string, string, string][] = [['LEAVE', 'Leave', 'Same person, overlapping days'], ['OD', 'On duty (OD)', 'Same person, overlapping days'], ['PERMISSION', 'Permission', 'Same staff member, same day']];
+// Permission (a few hours) may be asked more than once a day, so the server no longer blocks duplicates for it.
+const TYPES: [string, string, string][] = [['LEAVE', 'Leave', 'Same person, overlapping days'], ['OD', 'On duty (OD)', 'Same person, overlapping days']];
 
 /** School settings → Leave rules: which request types may not be applied twice for the same dates (same as the website). */
 @Component({
@@ -39,7 +40,7 @@ export class LeaveSettingsComponent {
   protected all = TYPES;
   protected types = signal<string[] | null>(null);
   protected busy = signal(false);
-  constructor() { this.api.get('/school/leave-settings').then((r) => this.types.set(r.data.duplicateBlockTypes || [])).catch(() => this.types.set(['LEAVE', 'OD', 'PERMISSION'])); }
+  constructor() { this.api.get('/school/leave-settings').then((r) => this.types.set((r.data.duplicateBlockTypes || []).filter((t: string) => t !== 'PERMISSION'))).catch(() => this.types.set(['LEAVE', 'OD'])); }
   toggle(t: string) { const l = this.types() || []; this.types.set(l.includes(t) ? l.filter((x) => x !== t) : [...l, t]); }
   async save() {
     this.busy.set(true);

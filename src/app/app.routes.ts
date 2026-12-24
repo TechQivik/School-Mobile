@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { billingGuard, aiGuard, authGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, superAdminGuard } from './core/guards';
+import { billingGuard, aiGuard, authGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, moduleViewGuard, superAdminGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
@@ -46,11 +46,11 @@ export const routes: Routes = [
   { path: 'x/:moduleKey/:screenKey', canActivate: [schoolGuard], loadComponent: () => import('./pages/school/custom-screen.page').then((m) => m.CustomScreenPage) },
   { path: 'm/feedback', canActivate: [schoolGuard], loadComponent: () => import('./pages/school/feedback.page').then((m) => m.FeedbackPage) },
   { path: 'm/timetable', canActivate: [schoolGuard], loadComponent: () => import('./pages/school/timetable.page').then((m) => m.TimetablePage) },
-  { path: 'm/:key', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-list/module-list.page').then((m) => m.ModuleListPage) },
-  { path: 'm/:key/import', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-list/bulk-import.page').then((m) => m.BulkImportPage) },
-  { path: 'm/:key/new', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-form/module-form.page').then((m) => m.ModuleFormPage) },
-  { path: 'm/:key/:id/edit', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-form/module-form.page').then((m) => m.ModuleFormPage) },
-  { path: 'm/:key/:id', canActivate: [schoolGuard], loadComponent: () => import('./pages/module-detail/module-detail.page').then((m) => m.ModuleDetailPage) },
+  { path: 'm/:key', canActivate: [schoolGuard, moduleViewGuard], loadComponent: () => import('./pages/module-list/module-list.page').then((m) => m.ModuleListPage) },
+  { path: 'm/:key/import', canActivate: [schoolGuard, moduleViewGuard], loadComponent: () => import('./pages/module-list/bulk-import.page').then((m) => m.BulkImportPage) },
+  { path: 'm/:key/new', canActivate: [schoolGuard, moduleViewGuard], loadComponent: () => import('./pages/module-form/module-form.page').then((m) => m.ModuleFormPage) },
+  { path: 'm/:key/:id/edit', canActivate: [schoolGuard, moduleViewGuard], loadComponent: () => import('./pages/module-form/module-form.page').then((m) => m.ModuleFormPage) },
+  { path: 'm/:key/:id', canActivate: [schoolGuard, moduleViewGuard], loadComponent: () => import('./pages/module-detail/module-detail.page').then((m) => m.ModuleDetailPage) },
 
   // School Admin: create / block logins for teachers, parents and students
   { path: 'users', canActivate: [schoolAdminGuard], loadComponent: () => import('./pages/users/users.page').then((m) => m.UsersPage) },

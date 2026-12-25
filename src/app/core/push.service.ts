@@ -121,16 +121,41 @@ export class PushService {
     await PushNotifications.addListener('pushNotificationActionPerformed', (a) => this.open(a.notification?.data || {}));
   }
 
-  /** App open: a branded card at the top (category icon + colour, title, text, Open) instead of a plain toast. */
-  private async banner(title: string, body: string, data: Record<string, any>) {
-    const look: Record<string, [string, string]> = { HOMEWORK: ['book', 'primary'], FEE_DUE: ['card', 'warning'], FEE_INVOICE: ['card', 'warning'], FEE_PAYMENT: ['card', 'success'],
-      RESULTS: ['trophy', 'tertiary'], CHAT: ['chatbubbles', 'success'], LEAVE_DECISION: ['calendar', 'secondary'], MEETING: ['videocam', 'secondary'] };
-    const [icon, color] = look[data['source']] || ['notifications', 'primary'];
-    const t = await this.toasts.create({
-      header: String(title).replace(/^\p{Extended_Pictographic}\s*/u, ''), message: body, icon, color, position: 'top', duration: 6000, cssClass: 'tq-push-toast', swipeGesture: 'vertical',
-      buttons: data['source'] === 'CHAT' && !data['url'] ? [{ text: 'OK', role: 'cancel' }] : [{ text: 'Open', handler: () => { this.open(data); } }],
-    });
-    await t.present();
+  /**
+   * App open: a professional notification card at the top — category icon in its colour, "SCHOOL · CATEGORY · now",
+   * bold title (no emoji), the message, View / Dismiss. Tap opens the screen; swipe up or X closes; closes by itself after 7 s.
+   */
+  private banner(title: string, body: string, data: Record<string, any>) {
+    const CAT: Record<string, [string, string, string]> = {
+      HOMEWORK: ['book-outline', 'Homework', '#2563eb'], FEE_DUE: ['card-outline', 'Fees', '#d97706'], FEE_INVOICE: ['card-outline', 'Fees', '#d97706'], FEE_PAYMENT: ['card-outline', 'Fees', '#16a34a'],
+      RESULTS: ['trophy-outline', 'Results', '#7c3aed'], MARKS: ['trophy-outline', 'Results', '#7c3aed'], CHAT: ['chatbubbles-outline', 'Chat', '#16a34a'], LEAVE_DECISION: ['calendar-outline', 'Leave', '#0891b2'],
+      LEAVE_REQUEST: ['calendar-outline', 'Leave', '#0891b2'], MEETING: ['videocam-outline', 'Meeting', '#db2777'], TRANSPORT: ['bus-outline', 'Transport', '#ea580c'], TRANSPORT_DRIVER: ['bus-outline', 'Transport', '#ea580c'],
+      TRANSPORT_ALERT: ['bus-outline', 'Transport', '#dc2626'], FEEDBACK: ['star-outline', 'Feedback', '#f59e0b'], GATE_PASS_DECISION: ['exit-outline', 'Gate pass', '#0ea5e9'],
+      TIMETABLE_REMINDER: ['time-outline', 'Timetable', '#2563eb'], EXTRA_SESSION_REMINDER: ['time-outline', 'Reminder', '#2563eb'],
+    };
+    const [icon, label, color] = CAT[data['source']] || ['notifications-outline', 'Notice', '#1447e6'];
+    const school = this.injector.get(AuthService).schoolName?.() || '';
+    const esc = (x: string) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c]);
+    const clean = String(title || 'New notification').replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
+    document.querySelectorAll('.tq-notice').forEach((n) => n.remove());
+    const el = document.createElement('div');
+    el.className = 'tq-notice'; el.setAttribute('role', 'alert'); el.style.setProperty('--c', color);
+    const canOpen = !(data['source'] === 'CHAT' && !data['url']);
+    el.innerHTML = `<div class="tq-notice-ico"><ion-icon name="${icon}"></ion-icon></div>
+      <div class="tq-notice-main"><div class="tq-notice-meta">${esc(school ? school + ' · ' : '')}${esc(label)} · now</div>
+        <div class="tq-notice-title">${esc(clean)}</div><div class="tq-notice-body">${esc(body)}</div>
+        <div class="tq-notice-acts">${canOpen ? '<button class="go">View</button>' : ''}<button class="no">Dismiss</button></div></div>
+      <button class="tq-notice-x" aria-label="Close"><ion-icon name="close"></ion-icon></button>`;
+    let timer: any;
+    const close = () => { clearTimeout(timer); el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+    el.querySelector('.tq-notice-x')!.addEventListener('click', (e) => { e.stopPropagation(); close(); });
+    el.querySelector('.no')!.addEventListener('click', (e) => { e.stopPropagation(); close(); });
+    if (canOpen) { el.querySelector('.go')!.addEventListener('click', (e) => { e.stopPropagation(); close(); this.open(data); }); el.addEventListener('click', () => { close(); this.open(data); }); }
+    let y0 = 0;
+    el.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', (e) => { if (y0 - e.changedTouches[0].clientY > 30) close(); }, { passive: true });
+    document.body.appendChild(el);
+    timer = setTimeout(close, 7000);
   }
 
   /** "School Bus Arriving Soon" (and its repeats) while the app is open: a card with an OK button (stops the repeats). */

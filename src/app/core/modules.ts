@@ -3,7 +3,7 @@ import type { Role } from './auth.service';
 // One entry = one working screen (list, search, details, create, delete) against /school/<path>.
 // moduleKey / readRoles / writeRoles mirror the backend (src/routes/school-modules.routes.js),
 // so the app only shows what the server will actually allow.
-export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'time' | 'month' | 'select' | 'checkbox' | 'ref' | 'multiref' | 'lines' | 'applicant'
+export type FieldType = 'gallery' | 'text' | 'textarea' | 'number' | 'date' | 'time' | 'month' | 'select' | 'checkbox' | 'ref' | 'multiref' | 'lines' | 'applicant'
   /** class -> student (writes classId + studentId) */ | 'classStudent'
   /** class -> section -> tick several students (parents: studentIds) */ | 'studentsMulti'
   /** tick classes, then students (bulk fee invoices: classIds + studentIds) */ | 'invoiceStudents'
@@ -273,8 +273,10 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     titleField: 'name', subtitleFields: ['type', 'date', 'endDate', 'description'], badgeField: 'type',
     // Holidays show on the parents' calendar and attendance (e.g. Term II holidays 24 Dec – 4 Jan).
     // Older events without a type still count as holidays when the name says "holiday" / "vacation".
-    fields: [req('name', 'Event / holiday name'), pick('type', 'Type', [['EVENT', 'Event'], ['HOLIDAY', 'Holiday']], true), req('date', 'Date (from)', 'date'),
-      R(f('endDate', 'To date (for several days)', 'date'), ['notBefore:date']), f('description', 'Description', 'textarea')] },
+    fields: [req('name', 'Event / holiday name'), pick('type', 'Type', [['EVENT', 'Event'], ['HOLIDAY', 'Holiday (no school, no bus reminders)']], true), req('date', 'Date (from)', 'date'),
+      R(f('endDate', 'To date (for several days)', 'date'), ['notBefore:date']), { key: 'classIds', label: 'Classes / sections (leave empty for all)', type: 'multiref', ref: 'classes' },
+      f('participatingSchool', 'Other participating school'), f('description', 'Description', 'textarea'),
+      { key: 'gallery', label: 'Event photos', type: 'gallery' }] },   // sheet 25 Dec #68: upload photos (same as the website)
   { key: 'meetings', title: 'Online meetings', icon: 'videocam-outline', path: 'meetings', moduleKey: 'MEETINGS', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'title', subtitleFields: ['scheduledAt', 'audience', 'link'],
     // the form has a date and a time; they are joined into one date-time for the server (and split again when editing)

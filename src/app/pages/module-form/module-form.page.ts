@@ -267,6 +267,20 @@ import { FamilyService } from '../../core/family.service';
                   <button type="button" class="link" (click)="genPassword(f)">Generate</button>
                 </div>
               }
+              @case ('gallery') {
+                <div class="gal" data-testid="gallery">
+                  <div class="gl">{{ f.label }} ({{ (model[f.key] || []).length }}/8)</div>
+                  <div class="gal-grid">
+                    @for (src of model[f.key] || []; track $index) {
+                      <div class="gal-item"><img [src]="src" alt="" /><button type="button" (click)="removeGallery(f, $index)" aria-label="Remove photo">×</button></div>
+                    }
+                    @if ((model[f.key] || []).length < 8) {
+                      <label class="gal-add"><input type="file" accept="image/png,image/jpeg,image/webp" multiple (change)="pickGallery(f, $event)" hidden /><ion-icon name="image-outline" /><span>Add photos</span></label>
+                    }
+                  </div>
+                  <small class="muted">Up to 8 photos. Made smaller automatically.</small>
+                </div>
+              }
               @case ('photo') {
                 <div class="photo">
                   <div class="ph" [class.has]="!!model[f.key]">
@@ -325,6 +339,11 @@ import { FamilyService } from '../../core/family.service';
     </ion-content>
   `,
   styles: `
+    .gal .gl { font-weight: 700; font-size: 13px; color: #475569; margin: 4px 0 8px; } .gal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .gal-item { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #eef2f7; } .gal-item img { width: 100%; height: 100%; object-fit: cover; }
+    .gal-item button { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(15,23,42,.7); color: #fff; font-size: 15px; line-height: 1; }
+    .gal-add { aspect-ratio: 1; border: 2px dashed #c7d6f5; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #1447e6; font-size: 11px; font-weight: 700; background: #f5f8ff; }
+    .gal-add ion-icon { font-size: 22px; }
     .chipset { display: flex; flex-wrap: wrap; gap: 8px; }
     .chipbtn { min-width: 52px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--tq-border); background: #fff; font: inherit; font-weight: 650; font-size: 14px; color: #334155; transition: all .18s ease; }
     .chipbtn.on { background: var(--tq-blue); border-color: transparent; color: #fff; box-shadow: 0 6px 14px rgba(20,71,230,.22); transform: translateY(-1px); }
@@ -532,6 +551,24 @@ export class ModuleFormPage {
     const pw = Array.from(rnd, (n) => chars[n % chars.length]).join('') + '@' + (10 + (rnd[0] % 89));
     this.model = { ...this.model, [f.key]: pw }; this.showPw.set(true); this.changed(f);
   }
+  /** Event photos: several at once, each resized (longest side 1280 px, JPEG) so it stays small. */
+  async pickGallery(f: Field, ev: Event) {
+    const input = ev.target as HTMLInputElement; const files = [...(input.files || [])]; input.value = '';
+    const cur: string[] = this.model[f.key] || [];
+    if (cur.length + files.length > 8) { this.ui.toast('Choose up to 8 photos.', 'danger'); return; }
+    try {
+      const shrink = (file: File) => new Promise<string>((ok, bad) => {
+        const img = new Image(); const url = URL.createObjectURL(file);
+        img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)); const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.78)); };
+        img.onerror = () => bad(new Error('bad image')); img.src = url;
+      });
+      const added = await Promise.all(files.filter((x) => /^image\//.test(x.type)).map(shrink));
+      this.model = { ...this.model, [f.key]: [...cur, ...added] }; this.changed(f); this.cdr.markForCheck();
+    } catch { this.ui.toast('Could not read a photo. Try another one.', 'danger'); }
+  }
+  removeGallery(f: Field, i: number) { this.model = { ...this.model, [f.key]: (this.model[f.key] || []).filter((_: any, j: number) => j !== i) }; this.changed(f); }
+
   async pickPhoto(f: Field, ev: Event) {
     const input = ev.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
     if (!file) return;
@@ -573,6 +610,12 @@ export class ModuleFormPage {
     const list = this.refs()[f.ref!] || [];
     // Homework: only the subjects mapped to the chosen class (sheet 24 Dec #33)
     // Student bus stop: the stops of the chosen route
+    // sheet 25 Dec #63: the new student's class / section — only the sections of the applied class
+    if (f.key === 'enrollClassId' && this.model['appliedClass']) {
+      const g = (x: any) => String(x || '').toLowerCase().replace(/\b(std|standard|grade|class)\b/g, '').replace(/(\d+)(st|nd|rd|th)\b/g, '$1').replace(/[^a-z0-9]/g, '');
+      const want = g(this.model['appliedClass']);
+      return list.filter((c: any) => g(c.name) === want);
+    }
     if (f.ref === 'route-stops') { const r = list.find((x: any) => String(x._id) === String(this.model['transportRouteId'])); return (r?.stops || []).map((n: string) => ({ _id: n, name: n })); }
     if (f.ref === 'subjects' && this.mod?.key === 'homework') return this.model['classId'] ? list.filter((x: any) => String(x.classId?._id || x.classId || '') === String(this.model['classId'])) : [];
     return list;
@@ -778,7 +821,7 @@ export class ModuleFormPage {
       if (!this.visible(f)) continue;
       if (f.type === 'certs') continue;
       if (f.type === 'chips') { if (f.required && !(this.model[f.key] || []).length) errs[f.key] = `Choose at least one: ${f.label.toLowerCase()}.`; continue; }
-      if (f.type === 'photo') continue;
+      if (f.type === 'photo' || f.type === 'gallery') continue;
       if (f.type === 'password') {
         const v = String(this.model[f.key] || '');
         if (f.required && !this.editId && !v) errs[f.key] = 'Enter a password.';
@@ -870,6 +913,7 @@ export class ModuleFormPage {
       if (f.type === 'datetime') { if (v) body[f.key] = new Date(v).toISOString(); else if (this.editId) body[f.key] = null; continue; }
       if (f.type === 'password') { if (v) body[f.key] = v; continue; }
       if (f.type === 'photo') { body[f.key] = v || ''; continue; }
+      if (f.type === 'gallery') { body[f.key] = Array.isArray(v) ? v : []; continue; }
       if (f.type === 'invoiceStudents') { Object.assign(body, { classIds: this.model['classIds'] || [], studentIds: v || [] }); continue; }
       if (f.type === 'classStudent') { if (!this.editId) Object.assign(body, { classId: this.model['classId'], studentId: this.model['studentId'] }); continue; }
       if (f.type === 'teacherAuto') { body[f.key] = this.autoTeacher().id; continue; }

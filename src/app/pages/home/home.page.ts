@@ -42,6 +42,13 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           <span class="role">{{ role() }}</span>
         </section>
 
+        @if (auth.website().enabled && auth.user()?.role === 'SCHOOL_ADMIN') {
+          <div class="ws-mode" data-testid="ws-mode" role="tablist" aria-label="Workspace">
+            <button class="on" role="tab" aria-selected="true"><ion-icon name="grid-outline" /> ERP</button>
+            <button role="tab" aria-selected="false" routerLink="/website"><ion-icon name="globe-outline" /> Website</button>
+          </div>
+        }
+
         @if (family.isFamily()) {
           <div class="tq-section-title">{{ isStudent() ? 'My details' : 'My children' }}</div>
           @if (!family.loaded()) {
@@ -134,6 +141,9 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
     </ion-content>
   `,
   styles: `
+    .ws-mode { display: flex; background: #fff; border-radius: 999px; padding: 4px; margin: 12px 0 4px; box-shadow: 0 2px 10px rgba(15,23,42,.06); }
+    .ws-mode button { flex: 1; border: 0; background: transparent; border-radius: 999px; height: 38px; font-weight: 800; color: #475569; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; }
+    .ws-mode button.on { background: var(--tq-primary, #1447e6); color: #fff; }
     .school { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 10px 4px 4px; border-radius: 99px; background: rgba(255,255,255,.16); font-size: 12.5px; font-weight: 700; color: #fff; max-width: 100%; animation: schoolIn .5s cubic-bezier(.2,.8,.2,1) both; }
     .school img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #fff; }
     .school span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

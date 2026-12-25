@@ -48,6 +48,8 @@ export class AuthService {
   readonly modules = signal<Set<string>>(new Set());
   /** What this role may do per module (view / create / edit / delete), from the school's role settings. */
   readonly permissions = signal<Record<string, string[]> | null>(null);
+  /** School website builder (set by the Super Admin): enabled + Static / Dynamic. */
+  readonly website = signal<{ enabled: boolean; type: string }>({ enabled: false, type: 'STATIC' });
   /** Subscription end date of the school (from /school/tenant). */
   /** School name from the server (shown on the home screen). */
   readonly schoolName = signal('');
@@ -171,6 +173,7 @@ export class AuthService {
     this.schoolName.set(d.schoolName || '');
     this.moduleLabels.set(d.moduleLabels || {});
     this.moduleScreens.set(d.moduleScreens || {});
+    this.website.set({ enabled: !!d.website?.enabled, type: d.website?.type || 'STATIC' });
     this.logoUrl.set(/^(https:\/\/|data:image\/)/.test(d.logoUrl || '') ? d.logoUrl : '');
     applySchoolTheme(d.theme, d.branding);
   }

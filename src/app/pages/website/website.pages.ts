@@ -172,7 +172,8 @@ const BGS = [['', 'None'], ['soft', 'Soft tint'], ['primary', 'Main colour'], ['
               <ion-icon name="chevron-forward-outline" /></div>
           </div>
         }
-        @if (!isStatic()) { <button class="btn wide" (click)="adding = true" data-testid="wsm-add-sec"><ion-icon name="add-outline" /> Add section</button> }
+        @if (!isStatic()) { <button class="btn wide" (click)="adding = true" data-testid="wsm-add-sec"><ion-icon name="add-outline" /> Add section</button>
+          <button class="ai-btn" style="margin-top:10px" (click)="aiPageOpen = true; aiRes = null" data-testid="wsm-ai-page">✨ Build this page with AI</button> }
       } @else if (!err()) { <div class="center"><ion-spinner /></div> }
     </div>
     </ion-content>
@@ -184,7 +185,18 @@ const BGS = [['', 'None'], ['soft', 'Soft tint'], ['primary', 'Main colour'], ['
           @if (!isStatic()) { <button class="icon-btn" (click)="dup(cur)"><ion-icon name="copy-outline" /></button><button class="icon-btn" (click)="remove(cur)"><ion-icon name="trash-outline" /></button> }</div>
         <div class="tabs">@for (t of tabs; track t[0]) { <button [class.on]="tab === t[0]" (click)="tab = t[0]">{{ t[1] }}</button> }</div>
         <div class="sheet-body">
-          @if (tab === 'content') { @for (f of cat().components[s.component]?.fields || []; track f[0]) { <ws-field [f]="f" [value]="s.content?.[f[0]]" [pages]="store.data()?.pages || []" (changed)="setC('content', f[0], $event)" /> } }
+          @if (tab === 'content') {
+            @if (!aiOpen) { <button class="ai-btn" (click)="aiOpen = true; aiRes = null" data-testid="wsm-ai-section">✨ Write with AI</button> }
+            @else { <div class="ai-box" data-testid="wsm-ai-box">
+              <label class="lbl">What should it say? (optional)<textarea class="in" rows="2" [(ngModel)]="aiIns" placeholder="e.g. Our new hostel with separate blocks"></textarea></label>
+              <div class="ai-chips">@for (c of chips; track c) { <button (click)="aiIns = c">{{ c }}</button> }</div>
+              <label class="lbl">Language<select class="in" [(ngModel)]="aiLang"><option value="en">English</option><option value="ta">Tamil</option><option value="both">English + Tamil</option></select></label>
+              <button class="btn wide" [disabled]="aiBusy" (click)="aiSection()" data-testid="wsm-ai-run">{{ aiBusy ? 'Writing…' : aiRes ? 'Try again' : 'Write it' }}</button>
+              @if (aiRes) { <div class="ai-res" data-testid="wsm-ai-res">@if (!aiRes.ai) { <p class="muted">AI is busy – simple suggestion shown.</p> }<b>{{ aiRes.content.title || aiRes.content.slides?.[0]?.title }}</b>{{ aiRes.content.subtitle || aiRes.content.text }}
+                @if (aiItems(aiRes.content).length) { <ol>@for (it of aiItems(aiRes.content); track $index) { <li>{{ it }}</li> }</ol> }</div>
+                <div class="row"><button class="btn grow" (click)="useAiSection()" data-testid="wsm-ai-apply">Use this</button><button class="btn ghost grow" (click)="aiOpen = false">Cancel</button></div> }
+            </div> }
+            @for (f of cat().components[s.component]?.fields || []; track f[0]) { <ws-field [f]="f" [value]="s.content?.[f[0]]" [pages]="store.data()?.pages || []" (changed)="setC('content', f[0], $event)" /> } }
           @if (tab === 'layout') {
             <div class="styles">@for (st of cat().components[s.component]?.styles || []; track st.code) { <button [class.on]="s.style === st.code" [disabled]="isStatic() || st.locked" (click)="s.style = st.code; touch()">{{ st.name }}@if (st.locked) { <small>Premium</small> }</button> }</div>
             @for (f of cat().components[s.component]?.settings || []; track f[0]) { <ws-field [f]="f" [value]="s.settings?.[f[0]]" [pages]="[]" (changed)="setC('settings', f[0], $event)" /> }
@@ -202,6 +214,24 @@ const BGS = [['', 'None'], ['soft', 'Soft tint'], ['primary', 'Main colour'], ['
         <div class="sheet-foot"><button class="btn wide" (click)="closeSec()">Done</button></div>
       </div>
      }
+     </ng-template>
+    </ion-modal>
+    <ion-modal [isOpen]="aiPageOpen" (didDismiss)="aiPageOpen = false">
+     <ng-template>
+      <div class="sheet" data-testid="wsm-ai-page-sheet">
+        <div class="sheet-head"><button class="icon-btn" (click)="aiPageOpen = false"><ion-icon name="arrow-back-outline" /></button><b class="grow">✨ Build page with AI</b></div>
+        <div class="sheet-body">
+          <p class="muted" style="margin-top:0">The AI plans the sections and writes the words. Check it, then replace your page or add it below.</p>
+          <label class="lbl">What is this page for?<input class="in" [(ngModel)]="aiPurpose" placeholder="e.g. Hostel facilities" /></label>
+          <label class="lbl">Anything special? (optional)<textarea class="in" rows="2" [(ngModel)]="aiIns"></textarea></label>
+          <label class="lbl">About your school (the AI uses this)<textarea class="in" rows="3" [(ngModel)]="aiAbout" placeholder="e.g. CBSE school in Tambaram since 1998, LKG to 12, big playground"></textarea></label>
+          <label class="lbl">Language<select class="in" [(ngModel)]="aiLang"><option value="en">English</option><option value="ta">Tamil</option><option value="both">English + Tamil</option></select></label>
+          <button class="btn wide" [disabled]="aiBusy || !aiPurpose.trim()" (click)="aiPage()" data-testid="wsm-ai-run">{{ aiBusy ? 'Planning…' : aiRes ? 'Try again' : 'Build page' }}</button>
+          @if (aiRes?.sections) { <div class="ai-res" data-testid="wsm-ai-plan">@if (!aiRes.ai) { <p class="muted">AI is busy – simple starter page shown.</p> }<ol>@for (x of aiRes.sections; track x.id) { <li><b style="display:inline;font-size:13.5px">{{ cat().components[x.component]?.name }}</b> – {{ x.content?.title || styleName(x) }}</li> }</ol></div>
+            <p class="muted">Sample photos are used – replace them with your school photos.</p> }
+        </div>
+        @if (aiRes?.sections) { <div class="sheet-foot row"><button class="btn grow" (click)="useAiPage('replace')" data-testid="wsm-ai-replace">Replace page</button><button class="btn ghost grow" (click)="useAiPage('append')">Add below</button></div> }
+      </div>
      </ng-template>
     </ion-modal>
     <ion-modal [isOpen]="adding" (didDismiss)="adding = false; pick = ''">
@@ -234,7 +264,10 @@ const BGS = [['', 'None'], ['soft', 'Soft tint'], ['primary', 'Main colour'], ['
     .styles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; } .styles button { border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; padding: 12px 8px; font-weight: 600; font-size: 13px; display: grid; gap: 2px; }
     .styles button.on { border-color: var(--tq-primary, #1447e6); background: #eff6ff; } .styles button:disabled { opacity: .5; } .styles small { color: #b45309; font-size: 11px; }
     .addgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .addgrid button { border: 1px solid #e2e8f0; background: #fff; border-radius: 14px; padding: 14px 10px; display: grid; gap: 2px; justify-items: start; text-align: left; } .addgrid span { font-size: 24px; } .addgrid small { color: #64748b; font-size: 11.5px; }
-    .lbl { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 12px; } .chk { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 14px; } .chk input { width: 20px; height: 20px; }`],
+    .lbl { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 12px; } .chk { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 14px; } .chk input { width: 20px; height: 20px; }
+    .ai-btn { width: 100%; border: 1px solid #c4b5fd; background: linear-gradient(90deg,#f5f3ff,#eef2ff); color: #5b21b6; font-weight: 800; border-radius: 12px; height: 42px; margin-bottom: 12px; font-size: 14px; }
+    .ai-box { background: #faf5ff; border: 1px solid #ddd6fe; border-radius: 14px; padding: 12px; margin-bottom: 14px; } .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .ai-chips button { border: 1px solid #ddd6fe; background: #fff; color: #6d28d9; border-radius: 999px; padding: 5px 10px; font-size: 12px; }
+    .ai-res { background: #fff; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 13.5px; line-height: 1.45; } .ai-res b { display: block; font-size: 15px; } .ai-res ol { margin: 6px 0 0; padding-left: 18px; }`],
 })
 export class WebsiteEditorPage {
   protected store = inject(WebsiteStore);
@@ -255,6 +288,9 @@ export class WebsiteEditorPage {
   protected adding = false;
   protected pick = '';
   protected dirty = false;
+  protected aiOpen = false; protected aiPageOpen = false; protected aiBusy = false; protected aiRes: any = null;
+  protected aiIns = ''; protected aiLang = 'en'; protected aiPurpose = ''; protected aiAbout = '';
+  protected chips = ['Make it shorter', 'More formal', 'Warmer, for parents', 'Highlight sports and activities'];
   private timer: any;
   private id = '';
   private cdr = inject(ChangeDetectorRef);
@@ -262,7 +298,7 @@ export class WebsiteEditorPage {
   async ionViewWillEnter() {
     this.id = this.route.snapshot.paramMap.get('id') || '';
     if (!this.store.data()) await this.store.load();
-    try { const p = (await this.api.get(`/school/website/pages/${this.id}`)).data.page; this.page.set(p); this.secs = JSON.parse(JSON.stringify(p.draft?.sections || [])); this.side = JSON.parse(JSON.stringify(p.draft?.sidebar || [])); }
+    try { const p = (await this.api.get(`/school/website/pages/${this.id}`)).data.page; this.page.set(p); this.aiPurpose = p.isHome ? 'Home page of our school' : p.title; this.aiAbout = this.store.data()?.site?.aiProfile?.about || ''; this.secs = JSON.parse(JSON.stringify(p.draft?.sections || [])); this.side = JSON.parse(JSON.stringify(p.draft?.sidebar || [])); }
     catch (e: any) { this.err.set(e?.message || 'Could not open the page.'); }
     this.cdr.markForCheck();
   }
@@ -273,7 +309,20 @@ export class WebsiteEditorPage {
   summary(s: any) { const c = s.content || {}; return c.title || c.slides?.[0]?.title || (c.items ? `${c.items.length} items` : c.images ? `${c.images.length} photos` : ''); }
   touch() { this.dirty = true; this.saving.set(''); clearTimeout(this.timer); this.timer = setTimeout(() => this.save(), 2000); }
   setC(group: string, key: string, v: any) { const s = this.secs[this.cur!]; s[group] = { ...(s[group] || {}), [key]: v }; this.touch(); }
-  openSec(i: number) { this.cur = i; this.tab = 'content'; }
+  openSec(i: number) { this.cur = i; this.tab = 'content'; this.aiOpen = false; this.aiRes = null; }
+  aiItems(c: any) { const l = c.items || c.slides || []; return l.slice(0, 6).map((x: any) => x.title || x.q || x.name || x.label).filter(Boolean); }
+  private async aiCall(path: string, body: any) {
+    this.aiBusy = true; this.cdr.markForCheck();
+    try { this.aiRes = (await this.api.post(path, body)).data; } catch (e) { this.ui.error(e); } finally { this.aiBusy = false; this.cdr.markForCheck(); }
+  }
+  aiSection() { const s = this.secs[this.cur!]; return this.aiCall('/school/website/ai/section', { component: s.component, style: s.style, current: s.content, instruction: this.aiIns, language: this.aiLang, pageTitle: this.page()?.title }); }
+  useAiSection() { this.secs[this.cur!].content = this.aiRes.content; this.aiOpen = false; this.aiRes = null; this.touch(); this.ui.toast('AI text added. Check it, then publish.', 'success'); }
+  aiPage() { return this.aiCall('/school/website/ai/page', { purpose: this.aiPurpose, instruction: this.aiIns, language: this.aiLang, about: this.aiAbout }); }
+  async useAiPage(mode: string) {
+    if (mode === 'replace' && this.secs.length && !(await this.ui.confirm('Replace page', 'Replace all sections of this page with the AI page?', 'Replace'))) return;
+    this.secs = mode === 'replace' ? this.aiRes.sections : [...this.secs, ...this.aiRes.sections];
+    this.aiPageOpen = false; this.aiRes = null; this.touch(); this.cdr.markForCheck(); this.ui.toast('AI page added. Replace the sample photos, then publish.', 'success');
+  }
   closeSec() { if (this.cur === null) return; this.cur = null; this.cdr.markForCheck(); if (this.dirty) this.save(); }
   move(i: number, d: number) { const [x] = this.secs.splice(i, 1); this.secs.splice(i + d, 0, x); this.touch(); }
   dup(i: number) { this.secs.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(this.secs[i])), id: 's_' + Math.random().toString(36).slice(2, 10) }); this.cur = i + 1; this.touch(); }
@@ -503,13 +552,23 @@ export class WebsiteDesignPage {
 }
 
 @Component({
-  selector: 'app-website-templates', changeDetection: ChangeDetectionStrategy.OnPush, imports: [...ION],
+  selector: 'app-website-templates', changeDetection: ChangeDetectionStrategy.OnPush, imports: [...ION, FormsModule],
   template: `
   <ion-header class="tq-header ion-no-border"><ion-toolbar class="tq-toolbar">
     <ion-buttons slot="start"><ion-back-button defaultHref="/website" /></ion-buttons><ion-title>Templates</ion-title>
   </ion-toolbar></ion-header>
     <ion-content><div class="tq-page">
       @if (store.data(); as d) {
+        <div class="ai-box" data-testid="wsm-ai-template"><b style="color:#5b21b6">✨ Not sure? Ask AI</b>
+          <label class="lbl" style="margin-top:8px">Describe your school<textarea class="in" rows="3" [ngModel]="about() ?? d.site.aiProfile?.about ?? ''" (ngModelChange)="about.set($event)" placeholder="e.g. Play school and primary, colourful, young parents"></textarea></label>
+          <label class="lbl">The look you want (optional)<input class="in" [ngModel]="look()" (ngModelChange)="look.set($event)" placeholder="e.g. traditional, maroon and gold" /></label>
+          <button class="btn wide" [disabled]="busy()" (click)="suggest(d)" data-testid="wsm-ai-run">{{ busy() ? 'Thinking…' : 'Suggest templates' }}</button>
+          @for (t of sug(); track t.code; let i = $index) {
+            <div class="ai-res" data-testid="wsm-ai-sug"><div class="sw" style="height:30px">@for (c of [t.primary || t.theme.primary, t.theme.secondary, t.accent || t.theme.accent]; track $index) { <i [style.background]="c"></i> }</div>
+              <b>{{ i + 1 }}. {{ t.name }}</b>{{ t.why }}
+              @if (t.locked) { <p class="muted">🔒 {{ t.locked }}</p> } @else { <button class="btn sm wide" style="margin-top:8px" (click)="apply(t, 'theme')" data-testid="wsm-ai-use">Use this look</button> }</div>
+          }
+        </div>
         @for (t of d.catalog.templates; track t.code) {
           <div class="card tpl" [class.cur]="d.site.templateCode === t.code" data-testid="wsm-tpl">
             <div class="sw">@for (k of ['primary', 'secondary', 'accent']; track k) { <i [style.background]="t.theme[k]"></i> }</div>
@@ -532,15 +591,30 @@ export class WebsiteDesignPage {
   .muted { color: #64748b; font-size: 12.5px; } .err { background: #fef2f2; color: #b91c1c; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
   .ok { background: #f0fdf4; color: #15803d; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
   .center { display: grid; place-items: center; padding: 30px; } input.in, select.in, textarea.in { width: 100%; border: 1px solid #d5ddeb; border-radius: 10px; padding: 10px; font: inherit; background: #fff; }
-  .icon-btn { border: 0; background: none; font-size: 18px; color: #475569; padding: 6px; } .icon-btn:disabled { opacity: .3; }.tpl.cur { box-shadow: 0 0 0 2px var(--tq-primary, #1447e6); } .sw { display: flex; height: 46px; border-radius: 10px; overflow: hidden; margin-bottom: 10px; } .sw i { flex: 1; }`],
+  .icon-btn { border: 0; background: none; font-size: 18px; color: #475569; padding: 6px; } .icon-btn:disabled { opacity: .3; }.tpl.cur { box-shadow: 0 0 0 2px var(--tq-primary, #1447e6); } .sw { display: flex; height: 46px; border-radius: 10px; overflow: hidden; margin-bottom: 10px; } .sw i { flex: 1; }
+  .lbl { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 12px; }
+   .ai-btn { width: 100%; border: 1px solid #c4b5fd; background: linear-gradient(90deg,#f5f3ff,#eef2ff); color: #5b21b6; font-weight: 800; border-radius: 12px; height: 42px; margin-bottom: 12px; font-size: 14px; }
+    .ai-box { background: #faf5ff; border: 1px solid #ddd6fe; border-radius: 14px; padding: 12px; margin-bottom: 14px; } .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .ai-chips button { border: 1px solid #ddd6fe; background: #fff; color: #6d28d9; border-radius: 999px; padding: 5px 10px; font-size: 12px; }
+    .ai-res { background: #fff; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 13.5px; line-height: 1.45; } .ai-res b { display: block; font-size: 15px; } .ai-res ol { margin: 6px 0 0; padding-left: 18px; }`],
 })
 export class WebsiteTemplatesPage {
   protected store = inject(WebsiteStore);
   private api = inject(ApiService);
   private ui = inject(UiService);
+  protected about = signal<string | null>(null); protected look = signal(''); protected busy = signal(false); protected sug = signal<any[]>([]);
   ionViewWillEnter() { this.store.load(); }
+  async suggest(d: any) {
+    this.busy.set(true);
+    try { const r = await this.api.post('/school/website/ai/template', { about: this.about() ?? d.site.aiProfile?.about ?? '', instruction: this.look() }); this.sug.set(r.data.suggestions); if (!r.data.ai) this.ui.toast('AI is busy – simple suggestions shown.'); }
+    catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
+  }
   async apply(t: any, mode: string) {
     if (mode === 'fresh' && !(await this.ui.confirm('Start fresh', `Replace all pages with the ${t.name} starter pages? Photos and files are kept.`, 'Replace'))) return;
-    try { const r = await this.api.post('/school/website/template', { code: t.code, mode }); this.ui.toast(r.message, 'success'); this.store.load(); } catch (e) { this.ui.error(e); }
+    try {
+      const r = await this.api.post('/school/website/template', { code: t.code, mode });
+      const theme: any = {}; if (t.primary) theme.primary = t.primary; if (t.accent) theme.accent = t.accent;
+      if (Object.keys(theme).length) await this.api.put('/school/website/settings', { theme });
+      this.ui.toast(r.message, 'success'); this.sug.set([]); this.store.load();
+    } catch (e) { this.ui.error(e); }
   }
 }

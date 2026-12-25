@@ -29,5 +29,10 @@ for (const [name, attr] of metas) {
   if (xml.includes(name)) continue;
   xml = xml.replace(/<application([^>]*)>/, (m) => `${m}\n        <meta-data android:name="${name}" ${attr} />`);
 }
+// v39: camera for QR card scanning and face attendance (the in-app camera asks the user first).
+for (const perm of ['android.permission.CAMERA']) {
+  if (!xml.includes(`"${perm}"`)) xml = xml.replace(/<application/, `<uses-permission android:name="${perm}" />\n    <application`);
+}
+if (!xml.includes('android.hardware.camera')) xml = xml.replace(/<application/, '<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application');
 fs.writeFileSync(manifest, xml);
 console.log('Notification icon, colour and channel added to the Android project.');

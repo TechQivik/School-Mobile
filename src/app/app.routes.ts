@@ -6,6 +6,11 @@ export const routes: Routes = [
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage) },
   // School bus live tracking: driver's trip screen, parents' Track bus, staff's live map of all buses
   { path: 'driver', canActivate: [driverGuard], loadComponent: () => import('./pages/transport/driver.page').then((m) => m.DriverPage) },
+  { path: 'consent', canActivate: [schoolGuard], loadComponent: () => import('./pages/profile/privacy.page').then((m) => m.PrivacyPage) },
+  { path: 'privacy', canActivate: [schoolGuard], loadComponent: () => import('./pages/profile/privacy.page').then((m) => m.PrivacyPage) },
+  { path: 'my-id-card', canActivate: [schoolGuard], loadComponent: () => import('./pages/profile/my-id-card.page').then((m) => m.MyIdCardPage) },
+  { path: 'payslips', canActivate: [schoolGuard], loadComponent: () => import('./pages/profile/payslips.page').then((m) => m.PayslipsPage) },
+  { path: 'smart-attendance', canActivate: [schoolGuard], loadComponent: () => import('./pages/attendance/smart-attendance.page').then((m) => m.SmartAttendancePage) },
   { path: 'home-location', canActivate: [schoolGuard], loadComponent: () => import('./pages/transport/home-location.page').then((m) => m.HomeLocationPage) },
   { path: 'track-bus', canActivate: [schoolGuard], loadComponent: () => import('./pages/transport/track-bus.page').then((m) => m.TrackBusPage) },
   { path: 'transport/live', canActivate: [schoolGuard], data: { admin: true }, loadComponent: () => import('./pages/transport/track-bus.page').then((m) => m.TrackBusPage) },

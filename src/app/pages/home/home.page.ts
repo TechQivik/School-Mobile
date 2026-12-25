@@ -11,13 +11,14 @@ import { FamilyService } from '../../core/family.service';
 import { SchoolDashComponent } from '../school/school-dash.component';
 import { SchoolBriefComponent } from '../school/school-brief.component';
 import { adminLinks } from '../school/admin-links';
+import { AiInsightsCard } from './ai-insights-card';
 
 interface Stat { label: string; value: number | null; icon: string; url: string; }
 
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SchoolDashComponent, SchoolBriefComponent, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
+  imports: [RouterLink, SchoolDashComponent, SchoolBriefComponent, AiInsightsCard, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -82,6 +83,7 @@ interface Stat { label: string; value: number | null; icon: string; url: string;
           </div>
         }
 
+        @if (hasDash()) { <app-ai-insights-card /> }
         @if (hasDash() && aiOn()) {
           <a class="aitools" routerLink="/teacher-tools">
             <span class="ae">✨</span>
@@ -198,7 +200,10 @@ export class HomePage {
       const see = (m: string) => ents.has(m) && (this.auth.permissions()?.[m] ?? ['view']).includes('view');
       if (see('STUDENT_ATTENDANCE')) list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
       if (see('STAFF_ATTENDANCE')) list.push({ title: 'Staff attendance', url: '/attendance/staff', icon: 'id-card-outline' });
+      if (see('STUDENT_ATTENDANCE')) list.push({ title: 'QR / Face attendance', url: '/smart-attendance', icon: 'qr-code-outline' });
     }
+    if (u?.role === 'TEACHER') list.push({ title: 'My ID card', url: '/my-id-card', icon: 'id-card-outline' });
+    if (u?.role === 'TEACHER' && ents.has('PAYROLL')) list.push({ title: 'My payslips', url: '/payslips', icon: 'wallet-outline' });
     if (u?.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' });
     for (const m of visibleModules(u?.role, ents, this.auth.permissions())) list.push({ title: m.title, url: `/m/${m.key}`, icon: m.icon });
     if (u?.role === 'SCHOOL_ADMIN') list.push(...adminLinks(ents, this.auth.permissions()));

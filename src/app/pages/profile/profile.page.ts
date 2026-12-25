@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
 import { AiService, RewardsService } from '../../core/ai.service';
 import { AuthService } from '../../core/auth.service';
@@ -12,7 +13,7 @@ import { logoToJpeg } from '../../core/logo-tools';
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonButton, RouterLink],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -37,6 +38,9 @@ import { logoToJpeg } from '../../core/logo-tools';
           <div class="r"><ion-icon name="shield-checkmark-outline" /><div><div class="k">Role</div><div class="v">{{ role() }}</div></div></div>
           <button class="r act" (click)="editProfile()"><ion-icon name="create-outline" /><div class="grow"><div class="v">Edit name & email</div></div><ion-icon name="chevron-forward-outline" class="chev" /></button>
           <button class="r act" (click)="changePassword()"><ion-icon name="lock-closed-outline" /><div class="grow"><div class="v">Change password</div></div><ion-icon name="chevron-forward-outline" class="chev" /></button>
+          @if (hasIdCard()) { <a class="r act" routerLink="/my-id-card" data-testid="pf-idcard"><ion-icon name="qr-code-outline" /><div class="grow"><div class="v">{{ isFamilyRole() ? 'Digital ID card' : 'My ID card' }}</div></div><ion-icon name="chevron-forward-outline" class="chev" /></a> }
+          @if (isStaff() && auth.modules().has('PAYROLL')) { <a class="r act" routerLink="/payslips" data-testid="pf-payslips"><ion-icon name="wallet-outline" /><div class="grow"><div class="v">My payslips</div></div><ion-icon name="chevron-forward-outline" class="chev" /></a> }
+          <a class="r act" routerLink="/privacy" data-testid="pf-privacy"><ion-icon name="shield-checkmark-outline" /><div class="grow"><div class="v">Privacy & my data</div></div><ion-icon name="chevron-forward-outline" class="chev" /></a>
         </section>
 
         @if (isSchoolAdmin()) {
@@ -115,6 +119,9 @@ import { logoToJpeg } from '../../core/logo-tools';
   `,
 })
 export class ProfilePage {
+  protected isFamilyRole = computed(() => ['PARENT', 'STUDENT'].includes(this.auth.user()?.role || ''));
+  protected isStaff = computed(() => ['TEACHER', 'SCHOOL_ADMIN'].includes(this.auth.user()?.role || ''));
+  protected hasIdCard = computed(() => this.isFamilyRole() || this.auth.user()?.role === 'TEACHER');
   protected auth = inject(AuthService);
   private api = inject(ApiService);
   protected ai = inject(AiService);

@@ -1,6 +1,6 @@
 import { ChatBadgeService } from '../../core/chat-badge.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent, IonSkeletonText, IonSpinner } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -280,6 +280,7 @@ interface Glance { label: string; value: string; sub: string; icon: string; bg: 
 })
 export class FamilyHomePage {
   private api = inject(ApiService);
+  private router = inject(Router);
   protected auth = inject(AuthService);
   protected ai = inject(AiService);
   protected family = inject(FamilyService);
@@ -350,6 +351,8 @@ export class FamilyHomePage {
     add(m.has('TRANSPORT') && this.auth.user()?.role === 'PARENT', 'Home location', 'location-outline', '/home-location', '#c4b5fd');   // confirm the pickup location   // live bus on the map + time to the child's stop
     add(m.has('DAILY_ACTIVITIES'), 'Activities', 'color-palette', '/m/daily-activities', '#fdba74');
     add(this.ai.enabled(), 'AI Learning', 'sparkles', '/m/ai-learning', '#8b5cf6');
+    add(true, 'ID card', 'qr-code-outline', '/my-id-card', '#60a5fa');
+    add(true, 'Privacy', 'shield-checkmark-outline', '/privacy', '#94a3b8');
     return list;
   });
 
@@ -373,6 +376,17 @@ export class FamilyHomePage {
 
   ionViewWillEnter() {
     this.load();
+    this.checkConsent();
+  }
+
+  /** DPDP Act 2023: parents accept the school's privacy notice once (and again when it changes). */
+  private async checkConsent() {
+    try {
+      if (sessionStorage.getItem('tq-consent-ok')) return;
+      const c = (await this.api.get('/school/privacy/consent')).data;
+      if (c.required) this.router.navigateByUrl('/consent', { replaceUrl: true });
+      else sessionStorage.setItem('tq-consent-ok', c.version);
+    } catch { /* older server or offline: do not block */ }
   }
 
   private async load() {

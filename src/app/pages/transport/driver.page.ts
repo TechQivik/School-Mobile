@@ -10,6 +10,13 @@ import { UiService } from '../../core/ui.service';
  * Morning / Evening → Start trip → the phone shares GPS in the background until End trip
  * (a morning trip also ends by itself at the school gate). "Save stop here" stores a stop's map place on the spot.
  */
+const hm = (t: string) => { const [h, m] = String(t).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+  const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+};
+
 @Component({
   selector: 'app-driver',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,11 +43,22 @@ import { UiService } from '../../core/ui.service';
           <section class="tq-card tq-pad routecard">
             <div class="rhead"><span class="bus"><ion-icon name="bus" /></span>
               <div class="grow"><b>{{ route()?.name }}</b><small>{{ route()?.vehicleNo || 'Vehicle no not set' }} · {{ stopsCount() }} stops</small></div></div>
+            @if (scheduleText()) { <p class="sched"><ion-icon name="time-outline" /> {{ scheduleText() }}</p> }
             @if (missingPlaces().length) { <p class="warn">{{ missingPlaces().length }} stop(s) have no map place yet: {{ missingPlaces().join(', ') }}. Use "Save stop here" when you are at the stop.</p> }
             @if (!schoolPlace()) { <p class="warn">School gate place not saved. Tap "Save school gate here" once at the school gate.</p> }
           </section>
 
           @if (!trk.tripId()) {
+            @if (due(); as d) {
+              <div class="due" [class.late]="d.lateMin >= 0" data-testid="due">
+                @if (d.lateMin >= 0) { ⏰ The {{ d.direction === 'TO_SCHOOL' ? 'morning' : 'evening' }} trip was due at <b>{{ d.text }}</b>{{ d.lateMin > 0 ? ' (' + d.lateMin + ' min ago)' : '' }}. Please start it now. }
+                @else { The {{ d.direction === 'TO_SCHOOL' ? 'morning' : 'evening' }} trip starts at <b>{{ d.text }}</b> (in {{ -d.lateMin }} min). }
+              </div>
+            }
+            @if (moving()) {
+              <div class="moving" data-testid="moving"><b>Looks like you are driving.</b> Start the {{ dirText().toLowerCase() }} so parents can see the bus?
+                <button (click)="start()" [disabled]="busy()">Start {{ dirText().toLowerCase() }}</button></div>
+            }
             <div class="lbl">Trip</div>
             <div class="dirs">
               <button class="dir" [class.on]="direction() === 'TO_SCHOOL'" (click)="direction.set('TO_SCHOOL')"><ion-icon name="sunny-outline" /><b>Morning</b><small>Pick up → school</small></button>
@@ -88,6 +106,11 @@ import { UiService } from '../../core/ui.service';
     .chip { border: 1px solid #d5deea; background: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 650; } .chip.on { background: var(--tq-primary, #1447e6); color: #fff; border-color: transparent; }
     .routecard .rhead { display: flex; gap: 12px; align-items: center; } .bus { width: 46px; height: 46px; border-radius: 14px; background: #e8efff; color: var(--tq-primary, #1447e6); display: grid; place-items: center; font-size: 24px; }
     .rhead b { display: block; font-size: 17px; } .rhead small { color: var(--tq-muted); } .grow { flex: 1; min-width: 0; }
+    .sched { display: flex; align-items: center; gap: 6px; color: #334155; font-size: 13.5px; margin: 10px 0 0; font-weight: 600; }
+    .due { margin-top: 14px; background: #fff7e6; color: #8a5300; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; line-height: 1.45; }
+    .due.late { background: #fdecec; color: #b42318; font-weight: 600; }
+    .moving { margin-top: 12px; background: #e8f0ff; color: #1e3a8a; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; }
+    .moving button { display: block; width: 100%; margin-top: 10px; height: 46px; border: 0; border-radius: 12px; background: #1447e6; color: #fff; font-weight: 800; font-size: 16px; }
     .warn { background: #fff7e6; color: #9a5b00; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin: 10px 0 0; }
     .dirs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .dir { border: 2px solid #e3e9f3; background: #fff; border-radius: 16px; padding: 14px 10px; display: grid; justify-items: center; gap: 2px; }
@@ -133,9 +156,53 @@ export class DriverPage implements OnInit, OnDestroy {
   protected dirText = computed(() => (this.direction() === 'TO_SCHOOL' ? 'Morning trip' : 'Evening trip'));
   protected sentAgo = computed(() => { this.tick(); const t = this.trk.lastSentAt(); if (!t) return 'Not yet'; const s = Math.round((Date.now() - t.getTime()) / 1000); return s < 5 ? 'Just now' : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; });
   protected round = Math.round;
+  /** Start times of the route, e.g. "Morning 7:15 am · Evening 3:45 pm · Mon–Sat". */
+  protected scheduleText = computed(() => {
+    const r = this.route(); if (!r || (!r.morningStart && !r.eveningStart)) return '';
+    const days = ({ MON_FRI: 'Mon–Fri', EVERY_DAY: 'Every day' } as any)[r.runDays] || 'Mon–Sat';
+    return [r.morningStart && `Morning ${hm(r.morningStart)}`, r.eveningStart && `Evening ${hm(r.eveningStart)}`, days].filter(Boolean).join(' · ');
+  });
+  /** Today's trip that is due (from the server; minutes kept current on this phone). */
+  protected due = computed(() => {
+    this.tick();
+    const d = this.route()?.due; if (!d?.scheduledAt) return null;
+    const lateMin = Math.round((Date.now() - new Date(d.scheduledAt).getTime()) / 60000);
+    if (lateMin < -60 || lateMin > 120) return null;
+    return { direction: d.direction, lateMin, text: new Date(d.scheduledAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) };
+  });
+  /** The phone is moving at bus speed while no trip is running (only watched near a start time). */
+  protected moving = signal(false);
+  private watchId: number | null = null;
+  private fast = 0;
+  private lastFix: { lat: number; lng: number; t: number } | null = null;
+  private reload: any;
 
-  ngOnInit() { this.load(); this.timer = setInterval(() => this.tick.update((n) => n + 1), 2000); }
-  ngOnDestroy() { clearInterval(this.timer); }
+  ngOnInit() {
+    this.load();
+    this.timer = setInterval(() => { this.tick.update((n) => n + 1); this.watchMotion(); }, 2000);
+    this.reload = setInterval(() => { if (!this.trk.tripId()) this.load(); }, 60000);
+  }
+  ngOnDestroy() { clearInterval(this.timer); clearInterval(this.reload); this.stopMotion(); }
+
+  /** Near a start time with no trip running: watch speed; 2 readings over 15 km/h → "Looks like you are driving". */
+  private watchMotion() {
+    const want = !this.trk.tripId() && !!this.due() && !this.busy();
+    if (!want) { this.stopMotion(); return; }
+    if (this.watchId != null || !navigator.geolocation) return;
+    this.watchId = navigator.geolocation.watchPosition((p) => {
+      const now = p.timestamp || Date.now();
+      let kmh = p.coords.speed != null && p.coords.speed >= 0 ? p.coords.speed * 3.6 : null;
+      if (kmh == null && this.lastFix && now - this.lastFix.t > 3000) kmh = distM(this.lastFix, { lat: p.coords.latitude, lng: p.coords.longitude }) / ((now - this.lastFix.t) / 1000) * 3.6;
+      this.lastFix = { lat: p.coords.latitude, lng: p.coords.longitude, t: now };
+      if ((p.coords.accuracy ?? 999) > 50 || kmh == null) return;
+      this.fast = kmh >= 15 ? this.fast + 1 : 0;
+      if (this.fast >= 2 && !this.moving()) { this.moving.set(true); const d = this.due(); if (d) this.direction.set(d.direction); }
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+  private stopMotion() {
+    if (this.watchId != null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
+    this.fast = 0; this.lastFix = null; if (this.moving()) this.moving.set(false);
+  }
 
   protected hasPlace(name: string) { return (this.route()?.stopPoints || []).some((p: any) => String(p.name).toLowerCase() === String(name).toLowerCase()); }
 
@@ -144,6 +211,9 @@ export class DriverPage implements OnInit, OnDestroy {
       const d = (await this.api.get('/school/transport/driver')).data;
       this.routes.set(d.routes || []); this.schoolPlace.set(d.schoolLocation);
       if (!this.routeId() && d.routes?.length) this.routeId.set(d.routes[0]._id);
+      // the trip that is due now decides Morning / Evening
+      const due = (d.routes || []).find((r: any) => r._id === this.routeId())?.due;
+      if (due?.direction && !this.trk.tripId()) this.direction.set(due.direction);
       // a trip that was running when the app closed: keep sharing
       const running = (d.routes || []).find((r: any) => r.activeTrip);
       if (running) {
@@ -161,6 +231,7 @@ export class DriverPage implements OnInit, OnDestroy {
     try {
       const res = await this.api.post('/school/transport/trips', { routeId: r._id, direction: this.direction() });
       await this.trk.start(res.data.trip._id);
+      this.stopMotion();
       this.ui.toast('Trip started. Parents can now see the bus.', 'success');
     } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
   }

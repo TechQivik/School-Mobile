@@ -6,7 +6,7 @@ import { busIcon, dotIcon, glide, loadGoogleMaps, schoolIcon } from '../../core/
 
 const POLL_MS = 5000;
 const STATUS: Record<string, [string, string]> = {
-  NOT_STARTED: ['Not started yet', 'grey'], STARTING: ['Starting – waiting for GPS', 'amber'], ON_THE_WAY: ['On the way', 'green'],
+  NOT_STARTED: ['Not started yet', 'grey'], DELAYED: ['Late – bus not started yet', 'red'], STARTING: ['Starting – waiting for GPS', 'amber'], ON_THE_WAY: ['On the way', 'green'],
   NO_SIGNAL: ['No signal from the bus', 'amber'], REACHED_SCHOOL: ['Reached school', 'blue'], ENDED: ['Trip ended', 'grey'],
 };
 
@@ -52,6 +52,9 @@ const STATUS: Record<string, [string, string]> = {
               } @else if (it.schoolEta && it.status === 'ON_THE_WAY') {
                 <div class="eta"><b>{{ it.schoolEta.minutes }} min</b><span>to school · {{ km(it.schoolEta.meters) }}</span></div>
               }
+              @if (it.status === 'DELAYED' && it.due) {
+                <p class="note late" data-testid="late">The {{ it.due.direction === 'TO_SCHOOL' ? 'morning' : 'evening' }} trip was due at <b>{{ it.due.text }}</b> but has not started yet.{{ admin ? ' The driver has been reminded.' : ' The school has been told. You will get a notification when the bus starts.' }}</p>
+              }
               <div class="rows">
                 <div><small>Route</small><b>{{ it.routeName }}{{ it.vehicleNo ? ' · ' + it.vehicleNo : '' }}</b></div>
                 @if (!admin) { <div><small>Stop</small><b>{{ it.stopName || 'Not set – ask the school office' }}</b></div> }
@@ -89,7 +92,7 @@ const STATUS: Record<string, [string, string]> = {
     .muted { color: var(--tq-muted); margin-top: 12px; }
     .info { margin-top: 12px; } .top { display: flex; justify-content: space-between; align-items: center; } .top small { color: #94a3b8; }
     .st { font-weight: 750; font-size: 13px; border-radius: 999px; padding: 5px 12px; }
-    .st.green { background: #e8f8ee; color: #166534; } .st.amber { background: #fff7e6; color: #9a5b00; } .st.blue { background: #e8efff; color: #1447e6; } .st.grey { background: #eef2f7; color: #475569; }
+    .st.green { background: #e8f8ee; color: #166534; } .st.red { background: #fdecec; color: #b42318; } .note.late { background: #fdecec; color: #b42318; border-radius: 12px; padding: 10px 12px; } .st.amber { background: #fff7e6; color: #9a5b00; } .st.blue { background: #e8efff; color: #1447e6; } .st.grey { background: #eef2f7; color: #475569; }
     .eta { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 6px; } .eta b { font-size: 34px; font-weight: 800; color: #0f172a; } .eta span { color: #475569; font-size: 14px; }
     .rows { display: grid; gap: 8px; margin-top: 10px; } .rows small { display: block; color: #94a3b8; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; } .rows b { font-size: 14.5px; }
     .note { background: #fff7e6; color: #9a5b00; border-radius: 12px; padding: 8px 10px; font-size: 13px; }
@@ -97,7 +100,7 @@ const STATUS: Record<string, [string, string]> = {
     .lbl { font-size: 13px; font-weight: 750; color: #475569; margin: 18px 4px 8px; text-transform: uppercase; }
     .list { padding: 4px 12px; } .lrow { width: 100%; display: flex; gap: 10px; align-items: center; background: none; border: 0; border-bottom: 1px solid #eef2f9; padding: 12px 0; text-align: left; }
     .lrow:last-child { border-bottom: 0; } .lrow small { color: #94a3b8; font-size: 12px; } .lrow .grow small { display: block; color: #64748b; } .grow { flex: 1; min-width: 0; }
-    i.d { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; background: #94a3b8; } i.d.green { background: #16a34a; } i.d.amber { background: #f59e0b; } i.d.blue { background: #1447e6; }
+    i.d { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; background: #94a3b8; } i.d.green { background: #16a34a; } i.d.red { background: #dc2626; } i.d.amber { background: #f59e0b; } i.d.blue { background: #1447e6; }
   `,
 })
 export class TrackBusPage implements AfterViewInit, OnDestroy {
@@ -147,7 +150,7 @@ export class TrackBusPage implements AfterViewInit, OnDestroy {
     } catch (e: any) { this.err.set(e?.message || 'Could not load the bus.'); }
     finally { this.loading.set(false); }
   }
-  private rank(it: any) { return ({ ON_THE_WAY: 0, NO_SIGNAL: 1, STARTING: 2, REACHED_SCHOOL: 3, ENDED: 4, NOT_STARTED: 5 } as any)[it.status] ?? 6; }
+  private rank(it: any) { return ({ DELAYED: -1, ON_THE_WAY: 0, NO_SIGNAL: 1, STARTING: 2, REACHED_SCHOOL: 3, ENDED: 4, NOT_STARTED: 5 } as any)[it.status] ?? 6; }
 
   pick(i: number) { this.sel.set(i); this.fitted = ''; this.draw(); }
 
@@ -193,7 +196,7 @@ export class TrackBusPage implements AfterViewInit, OnDestroy {
     }
   }
 
-  protected statusText(it: any) { return STATUS[it.status]?.[0] || it.status; }
+  protected statusText(it: any) { return it.status === 'DELAYED' && it.due?.text ? `Late – not started (due ${it.due.text})` : STATUS[it.status]?.[0] || it.status; }
   protected tone(it: any) { return STATUS[it?.status]?.[1] || 'grey'; }
   protected first(n: string) { return String(n || '').split(' ')[0]; }
   protected km(m: number) { return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`; }

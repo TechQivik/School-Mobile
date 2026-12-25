@@ -283,10 +283,14 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('title', 'Title'), req('meetingDate', 'Date', 'date'), R(req('meetingTime', 'Time', 'time'), ['time']), pick('audience', 'Send notification to', MEET_AUDIENCES, true), R(f('link', 'Meeting link'), ['url'])] },
   { key: 'transport', title: 'Transport', icon: 'bus-outline', path: 'transport-routes', moduleKey: 'TRANSPORT', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['vehicleNo', 'driverName', 'billingType', 'feeSummary'],
-    toForm: (r) => ({ ...r, billingType: r.billingType || 'MONTHLY', stopsText: (r.stops || []).join('\n') }),
-    toBody: (b) => { if ('stopsText' in b) { b['stops'] = String(b['stopsText'] || '').split(/\n|,/).map((x: string) => x.trim()).filter(Boolean); delete b['stopsText']; } return b; },
+    toForm: (r) => ({ ...r, billingType: r.billingType || 'MONTHLY', runDays: r.runDays || 'MON_SAT', stopsText: (r.stops || []).join('\n') }),
+    toBody: (b) => { if ('stopsText' in b) { b['stops'] = String(b['stopsText'] || '').split(/\n|,/).map((x: string) => x.trim()).filter(Boolean); delete b['stopsText']; }
+      b['morningStart'] = b['morningStart'] || ''; b['eveningStart'] = b['eveningStart'] || ''; return b; },   // a cleared time stops the reminders
     fields: [req('name', 'Route'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver name'), R(f('driverPhone', 'Driver phone'), ['phone']),
-      ref('driverUserId', 'Driver login (for live tracking)', 'drivers'), f('stopsText', 'Stops in pick-up order (one per line)', 'textarea'), pick('billingType', 'Billing cycle', [['MONTHLY', 'Monthly'], ['TERM', 'Term']], true),
+      ref('driverUserId', 'Driver login (for live tracking)', 'drivers'),
+      R(f('morningStart', 'Morning trip start time (driver reminded if not started)', 'time'), ['time']), R(f('eveningStart', 'Evening trip start time', 'time'), ['time']),
+      when(pick('runDays', 'Bus runs on', [['MON_SAT', 'Monday to Saturday'], ['MON_FRI', 'Monday to Friday'], ['EVERY_DAY', 'Every day']]), (v) => !!(v['morningStart'] || v['eveningStart'])),
+      f('stopsText', 'Stops in pick-up order (one per line)', 'textarea'), pick('billingType', 'Billing cycle', [['MONTHLY', 'Monthly'], ['TERM', 'Term']], true),
       when(R(req('monthlyFee', 'Monthly fee (₹)', 'number'), ['min0']), (v) => (v['billingType'] || 'MONTHLY') === 'MONTHLY'), when(R(req('termFee', 'Fee per term (₹)', 'number'), ['min0']), (v) => v['billingType'] === 'TERM')],
     actions: ['route-students', 'route-invoices'] },
   { key: 'portfolio', title: 'Student portfolio', icon: 'ribbon-outline', path: 'portfolio', moduleKey: 'PORTFOLIO', readRoles: ALL, writeRoles: STAFF,
@@ -480,7 +484,7 @@ const LABELS: Record<string, string> = {
   endTime: 'Until', capacity: 'Capacity', applicantName: 'Name', code: 'Code', maxMarks: 'Max marks', classTeacherId: 'Class teacher', subjectId: 'Subject', classId: 'Class', studentId: 'Student', academicYearId: 'Academic year',
   parentName: 'Parent', parentPhone: 'Mobile', employmentStatus: 'Status', billingType: 'Billing', feeSummary: 'Fees', balance: 'Balance ₹', studentNames: 'Children',
   appliedGroup: 'Group', group: 'Group', level: 'Level', position: 'Award', minStock: 'Min stock', audience: 'To', classIds: 'Classes',
-  phone: 'Phone', month: 'Month', remark: 'Remarks', activity: 'Activity', assignedTeacherId: 'Teacher', transportRouteId: 'Bus route', transportStop: 'Bus stop', driverUserId: 'Driver login',
+  phone: 'Phone', month: 'Month', remark: 'Remarks', activity: 'Activity', assignedTeacherId: 'Teacher', transportRouteId: 'Bus route', transportStop: 'Bus stop', driverUserId: 'Driver login', morningStart: 'Morning start', eveningStart: 'Evening start', runDays: 'Runs on',
   allowances: 'Allowances ₹', deductions: 'Deductions ₹', receiptNo: 'Receipt', quantity: 'Qty', net: 'Net ₹', basic: 'Basic ₹', lopDays: 'LOP days', teacherId: 'Teacher', section: 'Section', board: 'Board', category: 'Category',
 };
 const isIsoDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);

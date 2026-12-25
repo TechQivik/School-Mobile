@@ -6,7 +6,7 @@ import { NavController } from '@ionic/angular';
 import { Preferences } from '@capacitor/preferences';
 import { ApiError, ApiService } from './api.service';
 
-export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT';
+export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER';
 /** The account's own role. Principal and Correspondent work as a School Admin with the rights the Super Admin gave them. */
 export type AccountRole = Role | 'PRINCIPAL' | 'CORRESPONDENT';
 export interface User {
@@ -252,6 +252,7 @@ export class AuthService {
 
   homeUrl(): string {
     if (this.user()?.subscriptionExpired) return '/billing';
+    if (this.user()?.role === 'DRIVER') return '/driver';   // bus driver: only the trip screen
     return this.isSuperAdmin() ? '/admin' : '/home';
   }
 }

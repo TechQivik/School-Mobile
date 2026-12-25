@@ -29,6 +29,7 @@ import { initials, roleLabel, tint } from '../../core/format';
             <ion-segment-button value="TEACHER">Teachers</ion-segment-button>
             <ion-segment-button value="PARENT">Parents</ion-segment-button>
             <ion-segment-button value="STUDENT">Students</ion-segment-button>
+            <ion-segment-button value="DRIVER">Drivers</ion-segment-button>
           </ion-segment>
         </div>
       </ion-toolbar>
@@ -97,7 +98,7 @@ export class UsersPage {
   private ui = inject(UiService);
   private modals = inject(ModalController);
   private alerts = inject(AlertController);
-  protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT'>('TEACHER');
+  protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER'>('TEACHER');
   protected items = signal<any[]>([]);
   protected loading = signal(true);
   protected q = signal('');

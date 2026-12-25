@@ -1,9 +1,13 @@
 import { Routes } from '@angular/router';
-import { billingGuard, aiGuard, authGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, moduleViewGuard, superAdminGuard } from './core/guards';
+import { billingGuard, aiGuard, authGuard, driverGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, moduleViewGuard, superAdminGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage) },
+  // School bus live tracking: driver's trip screen, parents' Track bus, staff's live map of all buses
+  { path: 'driver', canActivate: [driverGuard], loadComponent: () => import('./pages/transport/driver.page').then((m) => m.DriverPage) },
+  { path: 'track-bus', canActivate: [schoolGuard], loadComponent: () => import('./pages/transport/track-bus.page').then((m) => m.TrackBusPage) },
+  { path: 'transport/live', canActivate: [schoolGuard], data: { admin: true }, loadComponent: () => import('./pages/transport/track-bus.page').then((m) => m.TrackBusPage) },
 
   // School users: admin, teacher, parent, student
   // Parents & students: colourful home, Ask Qivi (AI) and Play & Learn

@@ -11,7 +11,7 @@ import { ApiService } from '../../core/api.service';
 import { UiService } from '../../core/ui.service';
 import { roleLabel } from '../../core/format';
 
-type Role = 'TEACHER' | 'PARENT' | 'STUDENT';
+type Role = 'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER';
 
 /** Strong, easy-to-type password: no look-alike characters (0/O, 1/l/I). */
 function makePassword(): string {
@@ -45,6 +45,7 @@ function makePassword(): string {
             <ion-segment-button value="TEACHER">Teacher</ion-segment-button>
             <ion-segment-button value="PARENT">Parent</ion-segment-button>
             <ion-segment-button value="STUDENT">Student</ion-segment-button>
+            <ion-segment-button value="DRIVER">Bus driver</ion-segment-button>
           </ion-segment>
 
           <div class="gap"></div>
@@ -71,7 +72,10 @@ function makePassword(): string {
             </div>
           </div>
         }
-        @if (role() !== 'TEACHER') {
+        @if (role() === 'DRIVER') {
+          <div class="tq-card tq-pad"><p class="muted">The driver signs in on the app with this e-mail and password and sees only the Bus trip screen. Then choose this login as the driver of the route in Transport.</p></div>
+        }
+        @if (role() !== 'TEACHER' && role() !== 'DRIVER') {
           <div class="tq-section-title">{{ role() === 'PARENT' ? 'Children' : 'Student record' }}</div>
           <div class="tq-card tq-pad">
             @if (kids().length) {
@@ -122,7 +126,7 @@ export class UserFormPage {
   protected phone = '';
   private initialRole = inject(ActivatedRoute).snapshot.queryParamMap.get('role') as Role | null;
 
-  protected role = signal<Role>(this.initialRole && ['TEACHER', 'PARENT', 'STUDENT'].includes(this.initialRole) ? this.initialRole : 'TEACHER');
+  protected role = signal<Role>(this.initialRole && ['TEACHER', 'PARENT', 'STUDENT', 'DRIVER'].includes(this.initialRole) ? this.initialRole : 'TEACHER');
   protected classes = signal<any[]>([]);
   protected classIds = signal<string[]>([]);
   protected classText = (c: any) => REF_SOURCES.classes.label(c);
@@ -173,7 +177,7 @@ export class UserFormPage {
     try {
       const role = this.role();
       const body: Record<string, any> = { name, email, password: this.password, role };
-      if (role !== 'TEACHER') body['studentIds'] = (role === 'STUDENT' ? this.kids().slice(0, 1) : this.kids()).map((k) => k._id);
+      if (role !== 'TEACHER' && role !== 'DRIVER') body['studentIds'] = (role === 'STUDENT' ? this.kids().slice(0, 1) : this.kids()).map((k) => k._id);
       if (role === 'PARENT' && this.phone.trim()) body['phone'] = this.phone.trim();
       if (role === 'TEACHER') body['classIds'] = this.classIds();
       const r = await this.api.post('/school/users', body);

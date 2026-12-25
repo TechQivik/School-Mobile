@@ -26,7 +26,17 @@ export const schoolGuard: CanActivateFn = async () => {
   const user = await auth.restore();
   if (!user) return router.parseUrl('/login');
   if (auth.user()?.subscriptionExpired) return router.parseUrl('/billing'); // plan over: only Plan & billing
+  if (user.role === 'DRIVER') return router.parseUrl('/driver');             // bus driver: only the trip screen
   return user.role !== 'SUPER_ADMIN' ? true : router.parseUrl('/admin');
+};
+
+/** Bus driver's trip screen (Driver logins only). */
+export const driverGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = await auth.restore();
+  if (!user) return router.parseUrl('/login');
+  return user.role === 'DRIVER' ? true : router.parseUrl(auth.homeUrl());
 };
 
 /** A module screen opened by its address: closed when the role's settings take away View (menus already hide it). */

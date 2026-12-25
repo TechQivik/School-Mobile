@@ -346,7 +346,7 @@ export class FamilyHomePage {
     add(m.has('TIMETABLE'), 'Timetable', 'time', '/child/timetable', '#93c5fd');
     add(m.has('MEETINGS'), 'Meetings', 'videocam', '/m/meetings', '#818cf8');
     add(m.has('FEEDBACK'), 'Feedback', 'chatbox-ellipses', '/m/feedback', '#c084fc');
-    add(m.has('TRANSPORT'), 'Transport', 'bus', '/m/transport', '#86efac');
+    add(m.has('TRANSPORT'), 'Track bus', 'bus', '/track-bus', '#86efac');   // live bus on the map + time to the child's stop
     add(m.has('DAILY_ACTIVITIES'), 'Activities', 'color-palette', '/m/daily-activities', '#fdba74');
     add(this.ai.enabled(), 'AI Learning', 'sparkles', '/m/ai-learning', '#8b5cf6');
     return list;

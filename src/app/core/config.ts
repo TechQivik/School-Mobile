@@ -4,4 +4,4 @@ export const API_URL = 'https://educationapi.techqivik.com/api/v1';
 export const APP_NAME = 'Smart School AI';
 export const COMPANY = 'TechQivik';
 export const TAGLINE = 'Powering the Digital Future';
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';

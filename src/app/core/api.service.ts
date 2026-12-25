@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { clearBriefs } from './brief-store';
 import { Injectable } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
@@ -108,6 +109,23 @@ export class ApiService {
     }
     const name = (res.headers.get('content-disposition') || '').match(/filename="?([^";]+)"?/)?.[1] || fallbackName;
     return { blob: await res.blob(), name };
+  }
+
+  /**
+   * POST through the phone's native network (CapacitorHttp). Used by the bus driver's GPS: Android slows down
+   * network calls from the app's web view after some minutes in the background, native calls keep going.
+   * Returns status + body and never throws for HTTP errors (the caller keeps the points and retries).
+   */
+  async nativePost(path: string, body: unknown): Promise<{ status: number; data: any }> {
+    await this.loadToken();
+    const headers: Record<string, string> = { 'X-Client': 'mobile', 'Content-Type': 'application/json' };
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (Capacitor.isNativePlatform()) {
+      const r = await CapacitorHttp.post({ url: API_URL + path, headers, data: body, connectTimeout: 15000, readTimeout: 15000 });
+      return { status: r.status, data: typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return {}; } })() : r.data };
+    }
+    const r = await fetch(API_URL + path, { method: 'POST', headers, body: JSON.stringify(body) });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
   }
 
   async request<T = any>(path: string, opts: { method?: string; body?: unknown; query?: Record<string, any> } = {}): Promise<T> {

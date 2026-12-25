@@ -572,6 +572,8 @@ export class ModuleFormPage {
   protected refOptions(f: Field) {
     const list = this.refs()[f.ref!] || [];
     // Homework: only the subjects mapped to the chosen class (sheet 24 Dec #33)
+    // Student bus stop: the stops of the chosen route
+    if (f.ref === 'route-stops') { const r = list.find((x: any) => String(x._id) === String(this.model['transportRouteId'])); return (r?.stops || []).map((n: string) => ({ _id: n, name: n })); }
     if (f.ref === 'subjects' && this.mod?.key === 'homework') return this.model['classId'] ? list.filter((x: any) => String(x.classId?._id || x.classId || '') === String(this.model['classId'])) : [];
     return list;
   }

@@ -2,6 +2,7 @@ const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
   SCHOOL_ADMIN: 'School Admin',
   PRINCIPAL: 'Principal',
+  DRIVER: 'Bus driver',
   CORRESPONDENT: 'Correspondent',
   TEACHER: 'Teacher',
   PARENT: 'Parent',

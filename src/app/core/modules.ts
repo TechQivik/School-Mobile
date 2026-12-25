@@ -14,7 +14,7 @@ export type FieldType = 'text' | 'textarea' | 'number' | 'date' | 'time' | 'mont
   /** profile photo (PNG / JPG, made smaller on the phone, max 200 KB) */ | 'photo'
   /** password (hidden, with a Generate button) */ | 'password';
 /** 'ref' fields are picked from a list instead of typing a database ID. */
-export type RefSource = 'classes' | 'students' | 'academic-years' | 'subjects' | 'teachers' | 'teaching-staff' | 'groups' | 'transport-routes' | 'available-staff';
+export type RefSource = 'classes' | 'students' | 'academic-years' | 'subjects' | 'teachers' | 'teaching-staff' | 'groups' | 'transport-routes' | 'available-staff' | 'drivers' | 'route-stops';
 export interface Field {
   key: string;
   label: string;
@@ -177,6 +177,9 @@ export const REF_SOURCES: Record<RefSource, { path: string; label: (x: any) => s
   'teaching-staff': { path: '/school/teachers', label: (t) => `${capWords(t.name)}${t.staffId ? ' (' + t.staffId + ')' : ''}`, filter: (t) => t.staffCategory !== 'OFFICE_STAFF', empty: 'No teaching staff yet. Add a teacher in Staff first.' },
   groups: { path: '/school/groups', query: { active: 'true' }, label: (g) => g.name, value: (g) => g.name, empty: 'No active groups yet. Add or activate one in “Group master” first.' },
   'transport-routes': { path: '/school/transport-routes', label: (r) => capWords(r.name), empty: 'No transport routes yet. Add one in Transport first.' },
+  // Bus tracking: driver logins (User logins → role Driver) and the stops of the student's route
+  drivers: { path: '/school/users?role=DRIVER', label: (u) => `${capWords(u.name)}${u.email ? ' · ' + u.email : ''}`, empty: 'No driver logins yet. Add one in User logins (role: Bus driver).' },
+  'route-stops': { path: '/school/transport-routes', label: (s) => s.name, empty: 'Choose the bus route first (its stops are listed here).' },
   // Maintenance: staff who can take a job today (not Relieved, not absent in today's staff attendance)
   'available-staff': { path: '/school/maintenance/available-staff', label: (t) => `${capWords(t.name)}${t.staffId ? ' (' + t.staffId + ')' : ''}${t.staffCategory === 'OFFICE_STAFF' ? ' · Office' : ''}`, empty: 'No staff can be assigned today (relieved or absent).' },
 };
@@ -280,8 +283,10 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('title', 'Title'), req('meetingDate', 'Date', 'date'), R(req('meetingTime', 'Time', 'time'), ['time']), pick('audience', 'Send notification to', MEET_AUDIENCES, true), R(f('link', 'Meeting link'), ['url'])] },
   { key: 'transport', title: 'Transport', icon: 'bus-outline', path: 'transport-routes', moduleKey: 'TRANSPORT', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['vehicleNo', 'driverName', 'billingType', 'feeSummary'],
-    toForm: (r) => ({ ...r, billingType: r.billingType || 'MONTHLY' }),
-    fields: [req('name', 'Route'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver name'), R(f('driverPhone', 'Driver phone'), ['phone']), pick('billingType', 'Billing cycle', [['MONTHLY', 'Monthly'], ['TERM', 'Term']], true),
+    toForm: (r) => ({ ...r, billingType: r.billingType || 'MONTHLY', stopsText: (r.stops || []).join('\n') }),
+    toBody: (b) => { if ('stopsText' in b) { b['stops'] = String(b['stopsText'] || '').split(/\n|,/).map((x: string) => x.trim()).filter(Boolean); delete b['stopsText']; } return b; },
+    fields: [req('name', 'Route'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver name'), R(f('driverPhone', 'Driver phone'), ['phone']),
+      ref('driverUserId', 'Driver login (for live tracking)', 'drivers'), f('stopsText', 'Stops in pick-up order (one per line)', 'textarea'), pick('billingType', 'Billing cycle', [['MONTHLY', 'Monthly'], ['TERM', 'Term']], true),
       when(R(req('monthlyFee', 'Monthly fee (₹)', 'number'), ['min0']), (v) => (v['billingType'] || 'MONTHLY') === 'MONTHLY'), when(R(req('termFee', 'Fee per term (₹)', 'number'), ['min0']), (v) => v['billingType'] === 'TERM')],
     actions: ['route-students', 'route-invoices'] },
   { key: 'portfolio', title: 'Student portfolio', icon: 'ribbon-outline', path: 'portfolio', moduleKey: 'PORTFOLIO', readRoles: ALL, writeRoles: STAFF,
@@ -299,7 +304,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [{ key: 'photoUrl', label: 'Profile photo', type: 'photo' }, R(req('admissionNo', 'Admission no'), ['code'], 'Must be different for every student.'), req('name', 'Name'), ref('classId', 'Class / section', 'classes', true), R(f('rollNo', 'Roll no'), ['roll'], 'Must be different for every student in the class.'),
       f('parentName', 'Parent name'), f('parentOccupation', 'Parent occupation'), R(f('parentPhone', 'Parent mobile number'), ['phone']), f('guardianName', 'Guardian name'),
       R(req('dob', 'Date of birth', 'date'), ['past']), pick('gender', 'Gender', [['MALE', 'Male'], ['FEMALE', 'Female'], ['OTHER', 'Other']], true), f('bloodGroup', 'Blood group'),
-      pick('status', 'Status', [['ACTIVE', 'Active'], ['TC_ISSUED', 'TC issued'], ['ALUMNI', 'Alumni']], true), ref('transportRouteId', 'Transport route (if the student uses the school bus)', 'transport-routes'), f('address', 'Address', 'textarea')] },
+      pick('status', 'Status', [['ACTIVE', 'Active'], ['TC_ISSUED', 'TC issued'], ['ALUMNI', 'Alumni']], true), ref('transportRouteId', 'Transport route (if the student uses the school bus)', 'transport-routes'), when(ref('transportStop', 'Bus stop (for live bus tracking)', 'route-stops'), (v) => !!v['transportRouteId']), f('address', 'Address', 'textarea')] },
   { key: 'teachers', title: 'Staff', icon: 'person-outline', path: 'teachers', moduleKey: 'TEACHERS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['staffCategory', 'staffId', 'phone', 'employmentStatus'], createPath: 'teachers/with-certificates',
     createChoices: [{ label: 'Teaching staff', icon: 'school-outline', values: { staffCategory: 'TEACHER' } }, { label: 'Office staff', icon: 'briefcase-outline', values: { staffCategory: 'OFFICE_STAFF' } }],
@@ -475,7 +480,7 @@ const LABELS: Record<string, string> = {
   endTime: 'Until', capacity: 'Capacity', applicantName: 'Name', code: 'Code', maxMarks: 'Max marks', classTeacherId: 'Class teacher', subjectId: 'Subject', classId: 'Class', studentId: 'Student', academicYearId: 'Academic year',
   parentName: 'Parent', parentPhone: 'Mobile', employmentStatus: 'Status', billingType: 'Billing', feeSummary: 'Fees', balance: 'Balance ₹', studentNames: 'Children',
   appliedGroup: 'Group', group: 'Group', level: 'Level', position: 'Award', minStock: 'Min stock', audience: 'To', classIds: 'Classes',
-  phone: 'Phone', month: 'Month', remark: 'Remarks', activity: 'Activity', assignedTeacherId: 'Teacher', transportRouteId: 'Bus route',
+  phone: 'Phone', month: 'Month', remark: 'Remarks', activity: 'Activity', assignedTeacherId: 'Teacher', transportRouteId: 'Bus route', transportStop: 'Bus stop', driverUserId: 'Driver login',
   allowances: 'Allowances ₹', deductions: 'Deductions ₹', receiptNo: 'Receipt', quantity: 'Qty', net: 'Net ₹', basic: 'Basic ₹', lopDays: 'LOP days', teacherId: 'Teacher', section: 'Section', board: 'Board', category: 'Category',
 };
 const isIsoDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);

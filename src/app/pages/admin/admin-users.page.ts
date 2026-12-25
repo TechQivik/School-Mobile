@@ -9,7 +9,7 @@ import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { initials, roleLabel, tint } from '../../core/format';
 
-const ROLES = ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'PRINCIPAL', 'CORRESPONDENT', 'TEACHER', 'PARENT', 'STUDENT'];
+const ROLES = ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'PRINCIPAL', 'CORRESPONDENT', 'TEACHER', 'PARENT', 'STUDENT', 'DRIVER'];
 
 /** Super Admin: every login on the platform – search, add, edit, reset password, block, delete. */
 @Component({

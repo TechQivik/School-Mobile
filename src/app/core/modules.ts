@@ -283,10 +283,12 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('title', 'Title'), req('meetingDate', 'Date', 'date'), R(req('meetingTime', 'Time', 'time'), ['time']), pick('audience', 'Send notification to', MEET_AUDIENCES, true), R(f('link', 'Meeting link'), ['url'])] },
   { key: 'transport', title: 'Transport', icon: 'bus-outline', path: 'transport-routes', moduleKey: 'TRANSPORT', readRoles: ALL, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['vehicleNo', 'driverName', 'billingType', 'feeSummary'],
-    toForm: (r) => ({ ...r, billingType: r.billingType || 'MONTHLY', runDays: r.runDays || 'MON_SAT', stopsText: (r.stops || []).join('\n') }),
+    toForm: (r) => ({ ...r, billingType: r.billingType || 'MONTHLY', runDays: r.runDays || 'MON_SAT', status: r.status || 'ACTIVE', startWorkflow: r.startWorkflow || 'FROM_SCHOOL', stopsText: (r.stops || []).join('\n') }),
     toBody: (b) => { if ('stopsText' in b) { b['stops'] = String(b['stopsText'] || '').split(/\n|,/).map((x: string) => x.trim()).filter(Boolean); delete b['stopsText']; }
       b['morningStart'] = b['morningStart'] || ''; b['eveningStart'] = b['eveningStart'] || ''; return b; },   // a cleared time stops the reminders
-    fields: [req('name', 'Route'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver name'), R(f('driverPhone', 'Driver phone'), ['phone']),
+    fields: [req('name', 'Route'), f('routeNumber', 'Route number'), pick('status', 'Route status', [['ACTIVE', 'Active'], ['INACTIVE', 'Inactive']]),
+      pick('startWorkflow', 'How the morning trip starts', [['FROM_SCHOOL', 'A – starts at the school'], ['FROM_CURRENT', 'B – from home / parking'], ['COLLECT_AT_SCHOOL', 'C – driver collects the vehicle at school first']]),
+      f('startPoint', 'Starting point'), f('endPoint', 'Ending point'), f('distanceKm', 'Route distance (km)', 'number'), f('durationMin', 'Travel time (minutes)', 'number'), f('vehicleNo', 'Vehicle no'), f('driverName', 'Driver name'), R(f('driverPhone', 'Driver phone'), ['phone']),
       ref('driverUserId', 'Driver login (for live tracking)', 'drivers'),
       R(f('morningStart', 'Morning trip start time (driver reminded if not started)', 'time'), ['time']), R(f('eveningStart', 'Evening trip start time', 'time'), ['time']),
       when(pick('runDays', 'Bus runs on', [['MON_SAT', 'Monday to Saturday'], ['MON_FRI', 'Monday to Friday'], ['EVERY_DAY', 'Every day']]), (v) => !!(v['morningStart'] || v['eveningStart'])),
@@ -308,7 +310,15 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [{ key: 'photoUrl', label: 'Profile photo', type: 'photo' }, R(req('admissionNo', 'Admission no'), ['code'], 'Must be different for every student.'), req('name', 'Name'), ref('classId', 'Class / section', 'classes', true), R(f('rollNo', 'Roll no'), ['roll'], 'Must be different for every student in the class.'),
       f('parentName', 'Parent name'), f('parentOccupation', 'Parent occupation'), R(f('parentPhone', 'Parent mobile number'), ['phone']), f('guardianName', 'Guardian name'),
       R(req('dob', 'Date of birth', 'date'), ['past']), pick('gender', 'Gender', [['MALE', 'Male'], ['FEMALE', 'Female'], ['OTHER', 'Other']], true), f('bloodGroup', 'Blood group'),
-      pick('status', 'Status', [['ACTIVE', 'Active'], ['TC_ISSUED', 'TC issued'], ['ALUMNI', 'Alumni']], true), ref('transportRouteId', 'Transport route (if the student uses the school bus)', 'transport-routes'), when(ref('transportStop', 'Bus stop (for live bus tracking)', 'route-stops'), (v) => !!v['transportRouteId']), f('address', 'Address', 'textarea')] },
+      pick('status', 'Status', [['ACTIVE', 'Active'], ['TC_ISSUED', 'TC issued'], ['ALUMNI', 'Alumni']], true), ref('transportRouteId', 'Transport route (if the student uses the school bus)', 'transport-routes'), when(ref('transportStop', 'Pickup point (for live bus tracking)', 'route-stops'), (v) => !!v['transportRouteId']),
+      when(ref('transportDropStop', 'Drop point (blank = same as pickup)', 'route-stops'), (v) => !!v['transportRouteId']),
+      when(pick('transportStatus', 'Transport facility', [['ACTIVE', 'Uses the bus'], ['SUSPENDED', 'Suspended (not tracked, not billed)']]), (v) => !!v['transportRouteId']),
+      when(pick('transportFeeApplicable', 'Transport fee', [['YES', 'Applicable'], ['NO', 'Not applicable (rides free)']]), (v) => !!v['transportRouteId']),
+      when(f('transportFeeAmount', 'Own transport fee (blank = route fee)', 'number'), (v) => !!v['transportRouteId'] && v['transportFeeApplicable'] !== 'NO'),
+      f('address', 'Address', 'textarea')],
+    toForm: (r) => ({ ...r, transportStatus: r.transportStatus || 'ACTIVE', transportFeeApplicable: r.transportFeeApplicable === false ? 'NO' : 'YES', transportFeeAmount: r.transportFeeAmount ?? '' }),
+    toBody: (b) => { if ('transportFeeApplicable' in b) b['transportFeeApplicable'] = b['transportFeeApplicable'] !== 'NO';
+      b['transportFeeAmount'] = b['transportFeeAmount'] === '' || b['transportFeeAmount'] == null ? null : Number(b['transportFeeAmount']); return b; } },
   { key: 'teachers', title: 'Staff', icon: 'person-outline', path: 'teachers', moduleKey: 'TEACHERS', readRoles: STAFF, writeRoles: ADMIN,
     titleField: 'name', subtitleFields: ['staffCategory', 'staffId', 'phone', 'employmentStatus'], createPath: 'teachers/with-certificates',
     createChoices: [{ label: 'Teaching staff', icon: 'school-outline', values: { staffCategory: 'TEACHER' } }, { label: 'Office staff', icon: 'briefcase-outline', values: { staffCategory: 'OFFICE_STAFF' } }],
@@ -484,7 +494,7 @@ const LABELS: Record<string, string> = {
   endTime: 'Until', capacity: 'Capacity', applicantName: 'Name', code: 'Code', maxMarks: 'Max marks', classTeacherId: 'Class teacher', subjectId: 'Subject', classId: 'Class', studentId: 'Student', academicYearId: 'Academic year',
   parentName: 'Parent', parentPhone: 'Mobile', employmentStatus: 'Status', billingType: 'Billing', feeSummary: 'Fees', balance: 'Balance ₹', studentNames: 'Children',
   appliedGroup: 'Group', group: 'Group', level: 'Level', position: 'Award', minStock: 'Min stock', audience: 'To', classIds: 'Classes',
-  phone: 'Phone', month: 'Month', remark: 'Remarks', activity: 'Activity', assignedTeacherId: 'Teacher', transportRouteId: 'Bus route', transportStop: 'Bus stop', driverUserId: 'Driver login', morningStart: 'Morning start', eveningStart: 'Evening start', runDays: 'Runs on',
+  phone: 'Phone', month: 'Month', remark: 'Remarks', activity: 'Activity', assignedTeacherId: 'Teacher', transportRouteId: 'Bus route', transportStop: 'Pickup point', transportDropStop: 'Drop point', transportStatus: 'Transport facility', transportFeeApplicable: 'Transport fee', transportFeeAmount: 'Own transport fee', startWorkflow: 'Trip start', routeNumber: 'Route no', driverUserId: 'Driver login', morningStart: 'Morning start', eveningStart: 'Evening start', runDays: 'Runs on',
   allowances: 'Allowances ₹', deductions: 'Deductions ₹', receiptNo: 'Receipt', quantity: 'Qty', net: 'Net ₹', basic: 'Basic ₹', lopDays: 'LOP days', teacherId: 'Teacher', section: 'Section', board: 'Board', category: 'Category',
 };
 const isIsoDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);

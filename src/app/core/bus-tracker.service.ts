@@ -6,7 +6,7 @@ import { ApiService } from './api.service';
 
 const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
 const STATE_KEY = 'tq_bus_trip';
-const SEND_EVERY_MS = 5000, QUEUE_MAX = 600;
+const QUEUE_MAX = 600, GPS_LOST_MS = 60000;
 
 export interface Fix { lat: number; lng: number; accuracy: number | null; speed: number | null; heading: number | null; at: string }
 
@@ -29,6 +29,11 @@ export class BusTrackerService {
   readonly passed = signal<string[]>([]);
   readonly error = signal('');
   readonly ended = signal<'' | 'REACHED_SCHOOL' | 'ENDED'>('');
+  readonly phase = signal<string>('ROUTE');      // TO_SCHOOL_FOR_VEHICLE / AT_SCHOOL / VEHICLE_COLLECTED / ROUTE
+  readonly gpsLost = signal(false);              // no GPS fix for a minute while a trip runs
+  readonly offline = signal(false);              // trip started without internet (not on the server yet)
+  private sendEveryMs = 5000;
+  private pendingStart: { routeId: string; direction: string; startedAt: string } | null = null;
 
   private queue: Fix[] = [];
   private watcherId: string | null = null;
@@ -37,11 +42,15 @@ export class BusTrackerService {
   private sending = false;
 
   /** Start sharing for this trip (also used to resume after the app was closed). */
-  async start(tripId: string) {
+  async start(tripId: string, intervalSec?: number, phase?: string) {
+    if (intervalSec) this.sendEveryMs = Math.max(3, Math.min(60, intervalSec)) * 1000;   // Transport settings → driver location update
+    if (phase) this.phase.set(phase);
     if (this.tripId() === tripId && (this.watcherId || this.webWatch !== null)) return;
     await this.stopWatch();
-    this.tripId.set(tripId); this.ended.set(''); this.error.set('');
+    this.tripId.set(tripId); this.ended.set(''); this.error.set(''); this.gpsLost.set(false);
     const saved = await this.load();
+    this.pendingStart = saved?.tripId === tripId ? saved.pendingStart || null : null;
+    this.offline.set(!!this.pendingStart);
     this.queue = saved?.tripId === tripId ? saved.queue || [] : [];
     this.queued.set(this.queue.length);
     await this.save();
@@ -64,14 +73,30 @@ export class BusTrackerService {
         { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     }
     clearInterval(this.timer);
-    this.timer = setInterval(() => this.flush(), SEND_EVERY_MS);
+    this.timer = setInterval(() => { this.checkGps(); this.flush(); }, this.sendEveryMs);
+  }
+
+  /** No internet when the driver pressed Start: the trip starts on the phone, GPS is saved, and it is sent when back online. */
+  async startOffline(routeId: string, direction: string, intervalSec?: number) {
+    const id = `pending:${Date.now()}`;
+    this.pendingStart = { routeId, direction, startedAt: new Date().toISOString() };
+    this.queue = []; this.tripId.set(id);
+    await this.save();
+    await this.start(id, intervalSec, 'ROUTE');
+    this.offline.set(true);
+  }
+
+  private checkGps() {
+    const f = this.lastFix();
+    const lost = !!this.tripId() && (!f || Date.now() - new Date(f.at).getTime() > GPS_LOST_MS);
+    this.gpsLost.set(lost);
   }
 
   /** Stop the GPS (trip ended here or on the server). */
   async stop() {
     await this.flush().catch(() => {});
     await this.stopWatch();
-    this.tripId.set(null); this.queue = []; this.queued.set(0);
+    this.tripId.set(null); this.queue = []; this.queued.set(0); this.pendingStart = null; this.offline.set(false); this.gpsLost.set(false);
     await Preferences.remove({ key: STATE_KEY });
   }
 
@@ -104,8 +129,21 @@ export class BusTrackerService {
   }
 
   private async flush() {
-    const id = this.tripId();
-    if (!id || this.sending || !this.queue.length) return;
+    let id = this.tripId();
+    if (!id || this.sending) return;
+    // a trip started offline: create it on the server first (keeps the real start time)
+    if (this.pendingStart) {
+      this.sending = true;
+      try {
+        const r = await this.api.nativePost('/school/transport/trips', this.pendingStart);
+        if (r.status === 200 || r.status === 201) {
+          const t = r.data?.data?.trip;
+          this.pendingStart = null; this.offline.set(false); this.tripId.set(t._id); this.phase.set(t.phase || 'ROUTE'); id = t._id; await this.save();
+        } else { this.error.set(r.data?.message || 'Could not start the trip on the server. Trying again…'); return; }
+      } catch { this.error.set('No internet. The trip and its locations are saved on the phone and will be sent when back online.'); return; }
+      finally { this.sending = false; }
+    }
+    if (!this.queue.length) return;
     this.sending = true;
     const batch = this.queue.slice(0, 100);
     try {
@@ -113,7 +151,7 @@ export class BusTrackerService {
       if (r.status === 200) {
         this.queue = this.queue.slice(batch.length); this.queued.set(this.queue.length); this.lastSentAt.set(new Date()); this.error.set('');
         const t = r.data?.data?.trip;
-        if (t) { this.nextStop.set(t.nextStop || null); this.passed.set(t.passedStops || []); }
+        if (t) { this.nextStop.set(t.nextStop || null); this.passed.set(t.passedStops || []); if (t.phase) this.phase.set(t.phase); }
         if (r.data?.data?.reachedSchool || t?.status === 'ENDED') { this.ended.set('REACHED_SCHOOL'); await this.stop(); }
         else await this.save();
       } else if (r.status === 409 && r.data?.data?.ended) { this.ended.set('ENDED'); await this.stop(); }
@@ -129,8 +167,8 @@ export class BusTrackerService {
     if (this.watcherId) { await BackgroundGeolocation.removeWatcher({ id: this.watcherId }).catch(() => {}); this.watcherId = null; }
     if (this.webWatch !== null) { navigator.geolocation.clearWatch(this.webWatch); this.webWatch = null; }
   }
-  private async save() { await Preferences.set({ key: STATE_KEY, value: JSON.stringify({ tripId: this.tripId(), queue: this.queue }) }).catch(() => {}); }
-  private async load(): Promise<{ tripId: string; queue: Fix[] } | null> {
+  private async save() { await Preferences.set({ key: STATE_KEY, value: JSON.stringify({ tripId: this.tripId(), queue: this.queue, pendingStart: this.pendingStart }) }).catch(() => {}); }
+  private async load(): Promise<{ tripId: string; queue: Fix[]; pendingStart?: any } | null> {
     try { const v = (await Preferences.get({ key: STATE_KEY })).value; return v ? JSON.parse(v) : null; } catch { return null; }
   }
   /** Trip the phone was sharing before the app closed (to resume automatically). */

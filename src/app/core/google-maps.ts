@@ -48,3 +48,8 @@ export function glide(marker: any, to: { lat: number; lng: number }, ms = 1200) 
   };
   requestAnimationFrame(step);
 }
+
+/** Map / Satellite switch (satellite with road names = "hybrid"). */
+export function mapTypeOpts(maps: any) {
+  return { mapTypeControl: true, mapTypeId: 'roadmap', mapTypeControlOptions: { mapTypeIds: ['roadmap', 'hybrid'], style: maps?.MapTypeControlStyle?.HORIZONTAL_BAR, position: maps?.ControlPosition?.TOP_LEFT } };
+}

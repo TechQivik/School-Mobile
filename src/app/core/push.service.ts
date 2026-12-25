@@ -1,5 +1,5 @@
 import { Injector, Injectable, inject, signal } from '@angular/core';
-import { NavController, ToastController } from '@ionic/angular';
+import { AlertController, NavController, ToastController } from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { PushNotifications } from '@capacitor/push-notifications';
@@ -28,6 +28,8 @@ export class PushService {
   private ui = inject(UiService);
   private nav = inject(NavController);
   private toasts = inject(ToastController);
+  private alerts = inject(AlertController);
+  private busAlertOpen = false;
 
   readonly state = signal<PushState>('off');
   readonly token = signal<string | null>(null);
@@ -112,6 +114,7 @@ export class PushService {
     // App open: Android does not show the banner, so show it inside the app
     await PushNotifications.addListener('pushNotificationReceived', (n) => {
       if (n.data?.source === 'CHAT') this.injector.get(ChatBadgeService).refresh(); // new chat message: update the badge
+      if (PushService.isBusArrival(n.title, n.data)) { this.busArrival(n.title || '', n.body || ''); return; }
       this.banner(n.title || 'New notification', n.body || '', n.data || {});
     });
     // Tapped in the notification bar: open the right screen
@@ -128,6 +131,20 @@ export class PushService {
       buttons: data['source'] === 'CHAT' && !data['url'] ? [{ text: 'OK', role: 'cancel' }] : [{ text: 'Open', handler: () => { this.open(data); } }],
     });
     await t.present();
+  }
+
+  /** "School Bus Arriving Soon" (and its repeats) while the app is open: a card with an OK button (stops the repeats). */
+  static isBusArrival(title?: string, data?: any) { return (!data?.source || data.source === 'TRANSPORT') && /Arriving Soon|Reminder \d+: School bus/i.test(String(title || '')); }
+  async busArrival(title: string, body: string) {
+    if (this.busAlertOpen) return;
+    this.busAlertOpen = true;
+    const a = await this.alerts.create({
+      header: '🚌 School Bus Arriving Soon!', subHeader: /Reminder/i.test(title) ? title.replace(/^\p{Extended_Pictographic}\s*/u, '') : undefined, message: body.replace(/ Open the app and tap OK\.| Please be ready and tap OK in the app\./, ''),
+      cssClass: 'tq-bus-alert', backdropDismiss: false,
+      buttons: [{ text: 'OK', handler: () => { this.api.post('/school/transport/ack', {}).catch(() => {}); } }],
+    });
+    a.onDidDismiss().then(() => { this.busAlertOpen = false; });
+    await a.present();
   }
 
   /** Open the screen of a notification (and mark it read). */

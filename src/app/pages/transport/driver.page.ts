@@ -42,7 +42,8 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
           }
           <section class="tq-card tq-pad routecard">
             <div class="rhead"><span class="bus"><ion-icon name="bus" /></span>
-              <div class="grow"><b>{{ route()?.name }}</b><small>{{ route()?.vehicleNo || 'Vehicle no not set' }} · {{ stopsCount() }} stops</small></div></div>
+              <div class="grow"><b>{{ route()?.name }}{{ route()?.routeNumber ? ' (' + route()?.routeNumber + ')' : '' }}</b><small>{{ route()?.vehicleNo || 'Vehicle no not set' }} · {{ stopsCount() }} stops · {{ (route()?.students || []).length }} students</small></div></div>
+            <p class="sched"><ion-icon name="map-outline" /> {{ workflowText() }}</p>
             @if (scheduleText()) { <p class="sched"><ion-icon name="time-outline" /> {{ scheduleText() }}</p> }
             @if (missingPlaces().length) { <p class="warn">{{ missingPlaces().length }} stop(s) have no map place yet: {{ missingPlaces().join(', ') }}. Use "Save stop here" when you are at the stop.</p> }
             @if (!schoolPlace()) { <p class="warn">School gate place not saved. Tap "Save school gate here" once at the school gate.</p> }
@@ -64,10 +65,22 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
               <button class="dir" [class.on]="direction() === 'TO_SCHOOL'" (click)="direction.set('TO_SCHOOL')"><ion-icon name="sunny-outline" /><b>Morning</b><small>Pick up → school</small></button>
               <button class="dir" [class.on]="direction() === 'FROM_SCHOOL'" (click)="direction.set('FROM_SCHOOL')"><ion-icon name="moon-outline" /><b>Evening</b><small>School → drop</small></button>
             </div>
-            <button class="go" (click)="start()" [disabled]="busy()"><ion-icon name="play" /> {{ busy() ? 'Starting…' : 'Start trip' }}</button>
+            <button class="go" (click)="start()" [disabled]="busy()"><ion-icon name="play" /> {{ busy() ? 'Starting…' : startLabel() }}</button>
+            @if (collectFirst()) { <p class="tip">You will first drive to school to collect the vehicle. Parents are alerted only when you press "Start pickup route".</p> }
             @if (trk.ended() === 'REACHED_SCHOOL') { <div class="ok">✓ Reached school. The trip ended by itself and location sharing stopped.</div> }
             @if (trk.ended() === 'ENDED') { <div class="ok">The trip was ended. Location sharing stopped.</div> }
           } @else {
+            @if (trk.offline()) { <div class="warnbox">No internet: the trip started on this phone. Locations are saved and will be sent when the internet is back.</div> }
+            @if (trk.gpsLost()) { <div class="warnbox red">No GPS signal for a minute. Check that Location is on and the phone is not in a metal box. The office sees "No signal".</div> }
+            @if (trk.phase() !== 'ROUTE') {
+              <section class="tq-card tq-pad phasecard" data-testid="phase">
+                <div class="pulse"><span></span> {{ phaseText() }}</div>
+                <p class="tip">Parents are not alerted yet. They are told when you start the pickup route.</p>
+                @if (trk.phase() === 'TO_SCHOOL_FOR_VEHICLE') { <button class="act" (click)="act('REACHED_SCHOOL')" [disabled]="busy()">🏫 Reached school</button> }
+                @if (trk.phase() !== 'VEHICLE_COLLECTED') { <button class="act" (click)="act('VEHICLE_COLLECTED')" [disabled]="busy()">🚌 Vehicle collected</button> }
+                <button class="go" (click)="act('START_ROUTE')" [disabled]="busy()"><ion-icon name="play" /> Start pickup route</button>
+              </section>
+            }
             <section class="tq-card tq-pad live">
               <div class="pulse"><span></span> Sharing live location · {{ dirText() }}</div>
               <div class="grid">
@@ -81,7 +94,37 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
               @if (trk.error()) { <div class="err small">{{ trk.error() }}</div> }
             </section>
             <p class="tip">Keep the app open or in the background; do not swipe it away. Screen can be off.</p>
-            <button class="end" (click)="end()" [disabled]="busy()"><ion-icon name="stop" /> End trip</button>
+            @if (trk.phase() === 'ROUTE' && direction() === 'TO_SCHOOL') {
+              <div class="acts2"><button class="act" (click)="act('COMPLETE_PICKUP')" [disabled]="busy()">✅ Complete student pickup</button>
+                <button class="act" (click)="act('REACHED_SCHOOL')" [disabled]="busy()">🏫 Reached school</button></div>
+            }
+            <button class="end" (click)="end()" [disabled]="busy()"><ion-icon name="stop" /> Complete trip</button>
+
+            @if (tripStudents().length) {
+              <div class="lbl">Students ({{ doneCount() }}/{{ tripStudents().length }} {{ direction() === 'TO_SCHOOL' ? 'picked up' : 'dropped' }})</div>
+              <section class="tq-card stops" data-testid="trip-students">
+                @for (x of tripStudents(); track x._id) {
+                  <div class="srow stu">
+                    <div class="grow"><b>{{ x.name }}</b><small>{{ x.stopName || 'No stop' }} · {{ stuText(x.status) }}</small>
+                      @if (x.ackStatus === 'PENDING') { <span class="badge red">Parent has not tapped OK{{ x.reminders ? ' · ' + x.reminders + ' reminder(s)' : '' }}</span> }
+                      @else if (x.ackStatus === 'ACKNOWLEDGED') { <span class="badge green">Parent ready (OK)</span> }
+                      @else if (x.ackStatus === 'EXPIRED') { <span class="badge grey">Parent did not answer</span> }
+                    </div>
+                    @if (['PICKED_UP', 'DROPPED', 'MISSED'].includes(x.status)) { <button class="mini" (click)="mark(x, 'UNDO')" [disabled]="busy()">Undo</button> }
+                    @else {
+                      <button class="mini ok" (click)="mark(x, direction() === 'TO_SCHOOL' ? 'PICKED_UP' : 'DROPPED')" [disabled]="busy()">{{ direction() === 'TO_SCHOOL' ? 'Picked up' : 'Dropped' }}</button>
+                      @if (direction() === 'TO_SCHOOL') { <button class="mini no" (click)="mark(x, 'MISSED')" [disabled]="busy()">Missed</button> }
+                    }
+                  </div>
+                }
+              </section>
+            }
+          }
+          @if (!trk.tripId() && (route()?.students || []).length) {
+            <div class="lbl">Assigned students</div>
+            <section class="tq-card stops">
+              @for (x of route()?.students || []; track x._id) { <div class="srow"><div class="grow">{{ x.name }}<small>Pickup: {{ x.pickupStop || '—' }} · Drop: {{ x.dropStop || '—' }}</small></div></div> }
+            </section>
           }
 
           <div class="lbl">Stop places</div>
@@ -111,6 +154,12 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
     .due.late { background: #fdecec; color: #b42318; font-weight: 600; }
     .moving { margin-top: 12px; background: #e8f0ff; color: #1e3a8a; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; }
     .moving button { display: block; width: 100%; margin-top: 10px; height: 46px; border: 0; border-radius: 12px; background: #1447e6; color: #fff; font-weight: 800; font-size: 16px; }
+    .warnbox { margin-top: 12px; background: #fff7e6; color: #8a5300; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; font-weight: 600; } .warnbox.red { background: #fdecec; color: #b42318; }
+    .phasecard { margin-top: 14px; } .act { width: 100%; margin-top: 10px; height: 50px; border: 2px solid #c7d6f5; background: #f2f6ff; color: #1447e6; border-radius: 14px; font-size: 16px; font-weight: 800; }
+    .acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .acts2 .act { font-size: 14px; }
+    .stu .badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 700; }
+    .badge.red { background: #fdecec; color: #b42318; } .badge.green { background: #e8f8ee; color: #166534; } .badge.grey { background: #eef2f7; color: #64748b; }
+    .mini.ok { background: #e8f8ee; border-color: #a7e3bd; color: #166534; } .mini.no { background: #fdecec; border-color: #f5b5b5; color: #b42318; margin-left: 6px; }
     .warn { background: #fff7e6; color: #9a5b00; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin: 10px 0 0; }
     .dirs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .dir { border: 2px solid #e3e9f3; background: #fff; border-radius: 16px; padding: 14px 10px; display: grid; justify-items: center; gap: 2px; }
@@ -156,6 +205,15 @@ export class DriverPage implements OnInit, OnDestroy {
   protected dirText = computed(() => (this.direction() === 'TO_SCHOOL' ? 'Morning trip' : 'Evening trip'));
   protected sentAgo = computed(() => { this.tick(); const t = this.trk.lastSentAt(); if (!t) return 'Not yet'; const s = Math.round((Date.now() - t.getTime()) / 1000); return s < 5 ? 'Just now' : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; });
   protected round = Math.round;
+  protected tripStudents = signal<any[]>([]);
+  protected doneCount = computed(() => this.tripStudents().filter((x) => ['PICKED_UP', 'DROPPED'].includes(x.status)).length);
+  private gpsSec = 5;
+  protected collectFirst = computed(() => this.route()?.startWorkflow === 'COLLECT_AT_SCHOOL' && this.direction() === 'TO_SCHOOL');
+  protected startLabel = computed(() => this.collectFirst() ? 'Start trip (go to school)' : this.direction() === 'TO_SCHOOL' ? 'Start pickup route' : 'Start drop route');
+  protected workflowText = computed(() => ({ FROM_CURRENT: 'Morning trip starts from where you are (home / parking)', COLLECT_AT_SCHOOL: 'Morning: drive to school, collect the vehicle, then start pickups' } as any)[this.route()?.startWorkflow] || 'Morning trip starts at the school');
+  protected phaseText = computed(() => ({ TO_SCHOOL_FOR_VEHICLE: 'Driving to school to collect the vehicle', AT_SCHOOL: 'At school – collect the vehicle', VEHICLE_COLLECTED: 'Vehicle collected – start the pickup route when you leave' } as any)[this.trk.phase()] || '');
+  protected stuText(s: string) { return ({ WAITING: 'Waiting', NOTIFIED: 'Parent notified', ACKNOWLEDGED: 'Parent ready', ARRIVED: 'Bus at stop', PICKED_UP: 'Picked up', DROPPED: 'Dropped', MISSED: 'Missed' } as any)[s] || s; }
+  private stuTimer: any;
   /** Start times of the route, e.g. "Morning 7:15 am · Evening 3:45 pm · Mon–Sat". */
   protected scheduleText = computed(() => {
     const r = this.route(); if (!r || (!r.morningStart && !r.eveningStart)) return '';
@@ -181,8 +239,37 @@ export class DriverPage implements OnInit, OnDestroy {
     this.load();
     this.timer = setInterval(() => { this.tick.update((n) => n + 1); this.watchMotion(); }, 2000);
     this.reload = setInterval(() => { if (!this.trk.tripId()) this.load(); }, 60000);
+    this.stuTimer = setInterval(() => { if (this.trk.tripId()) this.loadStudents(); }, 10000);
   }
-  ngOnDestroy() { clearInterval(this.timer); clearInterval(this.reload); this.stopMotion(); }
+  ngOnDestroy() { clearInterval(this.timer); clearInterval(this.reload); clearInterval(this.stuTimer); this.stopMotion(); }
+  /** Coming back to the screen: fresh route / students (e.g. the office just assigned the route). */
+  ionViewWillEnter() { if (!this.loading()) this.load(); }
+
+  /** Students of the running trip (every 10 s): parent OK and pickup / drop status. */
+  async loadStudents() {
+    const id = this.trk.tripId();
+    if (!id || id.startsWith('pending:')) { this.tripStudents.set([]); return; }
+    try { this.tripStudents.set((await this.api.get(`/school/transport/trips/${id}/students`)).data.items || []); } catch { /* keep the last list */ }
+  }
+  async mark(x: any, action: string) {
+    const id = this.trk.tripId(); if (!id) return;
+    this.busy.set(true);
+    try { const r = await this.api.post(`/school/transport/trips/${id}/students/${x._id}`, { action }); this.ui.toast(r.message || 'Saved.', 'success'); await this.loadStudents(); }
+    catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
+  }
+  async act(action: string) {
+    const id = this.trk.tripId(); if (!id) return;
+    if (id.startsWith('pending:')) { this.ui.toast('Waiting for internet to reach the server first.', 'medium'); return; }
+    if (action === 'COMPLETE_PICKUP' && !(await this.ui.confirm('Complete pickup?', 'Students not marked as picked up will be marked as missed and their parents told.', 'Complete'))) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.post(`/school/transport/trips/${id}/action`, { action });
+      this.ui.toast(r.message || 'Done.', 'success');
+      if (r.data?.trip?.phase) this.trk.phase.set(r.data.trip.phase);
+      if (r.data?.trip?.status === 'ENDED') { await this.trk.stop(); this.trk.ended.set('REACHED_SCHOOL'); await this.load(); }
+      await this.loadStudents();
+    } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
+  }
 
   /** Near a start time with no trip running: watch speed; 2 readings over 15 km/h → "Looks like you are driving". */
   private watchMotion() {
@@ -209,7 +296,7 @@ export class DriverPage implements OnInit, OnDestroy {
   async load(ev?: any) {
     try {
       const d = (await this.api.get('/school/transport/driver')).data;
-      this.routes.set(d.routes || []); this.schoolPlace.set(d.schoolLocation);
+      this.routes.set(d.routes || []); this.schoolPlace.set(d.schoolLocation); if (d.gpsIntervalSec) this.gpsSec = d.gpsIntervalSec;
       if (!this.routeId() && d.routes?.length) this.routeId.set(d.routes[0]._id);
       // the trip that is due now decides Morning / Evening
       const due = (d.routes || []).find((r: any) => r._id === this.routeId())?.due;
@@ -218,8 +305,10 @@ export class DriverPage implements OnInit, OnDestroy {
       const running = (d.routes || []).find((r: any) => r.activeTrip);
       if (running) {
         this.routeId.set(running._id); this.direction.set(running.activeTrip.direction);
-        if (this.trk.tripId() !== running.activeTrip._id) await this.trk.start(running.activeTrip._id);
-      } else if (this.trk.tripId()) await this.trk.stop();
+        if (this.trk.tripId() !== running.activeTrip._id) await this.trk.start(running.activeTrip._id, this.gpsSec, running.activeTrip.phase);
+        else this.trk.phase.set(running.activeTrip.phase || 'ROUTE');
+        this.loadStudents();
+      } else if (this.trk.tripId() && !this.trk.tripId()!.startsWith('pending:')) await this.trk.stop();
       this.err.set('');
     } catch (e: any) { this.err.set(e?.message || 'Could not load your route.'); }
     finally { this.loading.set(false); ev?.target?.complete?.(); }
@@ -229,18 +318,28 @@ export class DriverPage implements OnInit, OnDestroy {
     const r = this.route(); if (!r) return;
     this.busy.set(true);
     try {
-      const res = await this.api.post('/school/transport/trips', { routeId: r._id, direction: this.direction() });
-      await this.trk.start(res.data.trip._id);
+      let res: any;
+      try { res = await this.api.post('/school/transport/trips', { routeId: r._id, direction: this.direction() }); }
+      catch (e: any) {
+        // no internet: start on the phone; the trip and GPS are sent when the internet is back
+        if (navigator.onLine === false || /network|internet|failed to fetch|timeout/i.test(e?.message || '')) {
+          await this.trk.startOffline(r._id, this.direction(), res?.data?.gpsIntervalSec || this.gpsSec); this.stopMotion();
+          this.ui.toast('No internet: trip started on this phone. It will be sent when you are online.', 'medium'); return;
+        }
+        throw e;
+      }
+      await this.trk.start(res.data.trip._id, res.data.gpsIntervalSec || this.gpsSec, res.data.trip.phase);
       this.stopMotion();
-      this.ui.toast('Trip started. Parents can now see the bus.', 'success');
+      this.ui.toast(res.message || 'Trip started.', 'success');
+      this.loadStudents();
     } catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
   }
 
   async end() {
     const id = this.trk.tripId(); if (!id) return;
-    if (!(await this.ui.confirm('End trip?', 'Location sharing stops and parents see the trip as ended.', 'End trip'))) return;
+    if (!(await this.ui.confirm('Complete trip?', 'Location sharing stops and parents see the trip as completed.', 'Complete trip'))) return;
     this.busy.set(true);
-    try { await this.trk.stop(); await this.api.post(`/school/transport/trips/${id}/end`, {}); this.ui.toast('Trip ended.', 'success'); await this.load(); }
+    try { await this.trk.stop(); if (!id.startsWith('pending:')) await this.api.post(`/school/transport/trips/${id}/action`, { action: 'COMPLETE' }); this.ui.toast('Trip completed.', 'success'); this.tripStudents.set([]); await this.load(); }
     catch (e) { this.ui.error(e); } finally { this.busy.set(false); }
   }
 

@@ -2,11 +2,13 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestro
 import { ActivatedRoute } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
-import { busIcon, dotIcon, glide, loadGoogleMaps, schoolIcon } from '../../core/google-maps';
+import { busIcon, dotIcon, glide, loadGoogleMaps, mapTypeOpts, schoolIcon } from '../../core/google-maps';
+import { UiService } from '../../core/ui.service';
 
 const POLL_MS = 5000;
 const STATUS: Record<string, [string, string]> = {
-  NOT_STARTED: ['Not started yet', 'grey'], DELAYED: ['Late – bus not started yet', 'red'], STARTING: ['Starting – waiting for GPS', 'amber'], ON_THE_WAY: ['On the way', 'green'],
+  NOT_STARTED: ['Not started yet', 'grey'], DELAYED: ['Late – bus not started yet', 'red'], DRIVER_TO_SCHOOL: ['Driver travelling to school', 'blue'], AT_SCHOOL: ['At school – departing soon', 'blue'],
+  APPROACHING: ['Bus approaching', 'amber'], BUS_ARRIVED: ['Bus arrived at your stop', 'red'], PICKED_UP: ['Picked up – on the bus', 'green'], DROPPED: ['Dropped at the stop', 'green'], MISSED: ['Pickup missed', 'red'], STARTING: ['Starting – waiting for GPS', 'amber'], ON_THE_WAY: ['On the way', 'green'],
   NO_SIGNAL: ['No signal from the bus', 'amber'], REACHED_SCHOOL: ['Reached school', 'blue'], ENDED: ['Trip ended', 'grey'],
 };
 
@@ -29,6 +31,13 @@ const STATUS: Record<string, [string, string]> = {
     </ion-header>
     <ion-content>
       <div class="tq-page">
+        @if (!admin && pendingAck().length) {
+          <section class="ackcard" data-testid="ack">
+            <b>🚌 School Bus Arriving Soon!</b>
+            @for (a of pendingAck(); track a.studentId) { <p>{{ a.studentName }}'s bus is expected at {{ a.stopName }}{{ a.eta ? ' in about ' + a.eta.minutes + ' min' : ' soon' }}. Please be ready.</p> }
+            <button (click)="ack()" [disabled]="acking()">OK</button>
+          </section>
+        }
         @if (items().length > 1) {
           <div class="tabs">@for (it of items(); track $index) { <button [class.on]="sel() === $index" (click)="pick($index)">{{ admin ? it.routeName : first(it.studentName) }}<i [class]="'d ' + tone(it)"></i></button> }</div>
         }
@@ -45,7 +54,7 @@ const STATUS: Record<string, [string, string]> = {
           @else {
             <section class="tq-card tq-pad info">
               <div class="top"><span [class]="'st ' + tone(it)">{{ statusText(it) }}</span><small>{{ ago(it) }}</small></div>
-              @if (!admin && it.myStop?.eta && it.status === 'ON_THE_WAY') {
+              @if (!admin && it.myStop?.eta && (it.status === 'ON_THE_WAY' || it.status === 'APPROACHING')) {
                 <div class="eta"><b>{{ it.myStop.eta.minutes }} min</b><span>to {{ it.myStop.name }} · {{ km(it.myStop.eta.meters) }}</span></div>
               } @else if (!admin && it.myStop?.passed && it.status === 'ON_THE_WAY') {
                 <div class="eta"><b>Passed</b><span>the bus has left {{ it.myStop.name }}</span></div>
@@ -60,6 +69,8 @@ const STATUS: Record<string, [string, string]> = {
                 @if (!admin) { <div><small>Stop</small><b>{{ it.stopName || 'Not set – ask the school office' }}</b></div> }
                 @if (it.nextStop && it.status === 'ON_THE_WAY') { <div><small>Next stop</small><b>{{ it.nextStop }}</b></div> }
                 @if (it.direction) { <div><small>Trip</small><b>{{ it.direction === 'TO_SCHOOL' ? 'Morning – to school' : 'Evening – home' }}{{ it.startedAt ? ' · started ' + time(it.startedAt) : '' }}</b></div> }
+                @if (!admin && it.child?.pickedAt) { <div><small>{{ it.direction === 'FROM_SCHOOL' ? 'Dropped' : 'Picked up' }}</small><b>{{ time(it.child.pickedAt) }}</b></div> }
+                @if (!admin && it.child?.ackAt) { <div><small>You confirmed OK</small><b>{{ time(it.child.ackAt) }}</b></div> }
                 @if (it.reachedSchoolAt) { <div><small>Reached school</small><b>{{ time(it.reachedSchoolAt) }}</b></div> }
                 @if (it.bus?.speedKmh != null && it.status === 'ON_THE_WAY') { <div><small>Speed</small><b>{{ it.bus.speedKmh }} km/h</b></div> }
               </div>
@@ -97,6 +108,9 @@ const STATUS: Record<string, [string, string]> = {
     .rows { display: grid; gap: 8px; margin-top: 10px; } .rows small { display: block; color: #94a3b8; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; } .rows b { font-size: 14.5px; }
     .note { background: #fff7e6; color: #9a5b00; border-radius: 12px; padding: 8px 10px; font-size: 13px; }
     .call { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 14px; background: #e8f8ee; color: #166534; font-weight: 750; text-decoration: none; }
+    .ackcard { background: linear-gradient(135deg, #fff7ed, #ffedd5); border: 2px solid #fb923c; border-radius: 18px; padding: 14px 16px; margin-bottom: 12px; }
+    .ackcard b { font-size: 18px; color: #9a3412; display: block; } .ackcard p { margin: 6px 0 0; color: #7c2d12; font-size: 14.5px; }
+    .ackcard button { margin-top: 12px; width: 100%; height: 52px; border: 0; border-radius: 14px; background: #ea580c; color: #fff; font-size: 20px; font-weight: 800; }
     .lbl { font-size: 13px; font-weight: 750; color: #475569; margin: 18px 4px 8px; text-transform: uppercase; }
     .list { padding: 4px 12px; } .lrow { width: 100%; display: flex; gap: 10px; align-items: center; background: none; border: 0; border-bottom: 1px solid #eef2f9; padding: 12px 0; text-align: left; }
     .lrow:last-child { border-bottom: 0; } .lrow small { color: #94a3b8; font-size: 12px; } .lrow .grow small { display: block; color: #64748b; } .grow { flex: 1; min-width: 0; }
@@ -105,6 +119,10 @@ const STATUS: Record<string, [string, string]> = {
 })
 export class TrackBusPage implements AfterViewInit, OnDestroy {
   private api = inject(ApiService);
+  private ui = inject(UiService);
+  protected pendingAck = signal<any[]>([]);
+  protected acking = signal(false);
+  private aheadLine: any; private homeMark: any;
   protected admin = inject(ActivatedRoute).snapshot.data['admin'] === true;
   private mapEl = viewChild<ElementRef<HTMLDivElement>>('map');
 
@@ -129,7 +147,7 @@ export class TrackBusPage implements AfterViewInit, OnDestroy {
     try {
       this.maps = await loadGoogleMaps(cfg?.googleMapsKey || '');
       const el = this.mapEl()?.nativeElement; if (!el) return;
-      this.map = new this.maps.Map(el, { center: this.schoolLoc || { lat: 13.0827, lng: 80.2707 }, zoom: 13, disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy' });
+      this.map = new this.maps.Map(el, { center: this.schoolLoc || { lat: 13.0827, lng: 80.2707 }, zoom: 13, disableDefaultUI: true, zoomControl: true, ...mapTypeOpts(this.maps), clickableIcons: false, gestureHandling: 'greedy' });
       this.mapReady.set(true);
       this.draw();
     } catch (e: any) {
@@ -144,13 +162,21 @@ export class TrackBusPage implements AfterViewInit, OnDestroy {
       let list = d.items || [];
       if (this.admin) list = [...list].sort((a: any, b: any) => this.rank(a) - this.rank(b));
       this.items.set(list);
+      if (!this.admin) this.pendingAck.set(d.pendingAck || []);
       if (this.sel() >= list.length) this.sel.set(0);
       this.err.set('');
       this.draw();
     } catch (e: any) { this.err.set(e?.message || 'Could not load the bus.'); }
     finally { this.loading.set(false); }
   }
-  private rank(it: any) { return ({ DELAYED: -1, ON_THE_WAY: 0, NO_SIGNAL: 1, STARTING: 2, REACHED_SCHOOL: 3, ENDED: 4, NOT_STARTED: 5 } as any)[it.status] ?? 6; }
+  private rank(it: any) { return ({ DELAYED: -1, DRIVER_TO_SCHOOL: 0.5, AT_SCHOOL: 0.6, ON_THE_WAY: 0, NO_SIGNAL: 1, STARTING: 2, REACHED_SCHOOL: 3, ENDED: 4, NOT_STARTED: 5 } as any)[it.status] ?? 6; }
+
+  /** Parent taps OK on "School Bus Arriving Soon": reminders stop, the driver sees the parent is ready. */
+  async ack() {
+    this.acking.set(true);
+    try { const r = await this.api.post('/school/transport/ack', {}); this.ui.toast(r.message || 'Thank you.', 'success'); this.pendingAck.set([]); this.refresh(); }
+    catch (e) { this.ui.error(e); } finally { this.acking.set(false); }
+  }
 
   pick(i: number) { this.sel.set(i); this.fitted = ''; this.draw(); }
 
@@ -172,8 +198,12 @@ export class TrackBusPage implements AfterViewInit, OnDestroy {
     for (const [k, m] of this.markers) if (!seen.has(k)) { m.setMap(null); this.markers.delete(k); }
     // stops + path of the selected route
     this.stopMarks.forEach((m) => m.setMap(null)); this.stopMarks = [];
-    this.line?.setMap(null);
+    this.line?.setMap(null); this.aheadLine?.setMap(null); this.homeMark?.setMap(null);
     if (!it || it.noBus) return;
+    // the way from the bus to the child's stop (dashed) and the child's home
+    if (!this.admin && it.ahead?.length > 1) this.aheadLine = new M.Polyline({ map: this.map, path: it.ahead.map((p: number[]) => ({ lat: p[0], lng: p[1] })), strokeOpacity: 0,
+      icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#e11d48', scale: 3 }, offset: '0', repeat: '14px' }] });
+    if (!this.admin && it.home) this.homeMark = new M.Marker({ map: this.map, position: { lat: it.home.lat, lng: it.home.lng }, title: 'Home', icon: dotIcon(M, '#7c3aed', 'H', 24), zIndex: 30 });
     const order = (it.stops || []).map((s: string) => String(s).toLowerCase());
     for (const p of it.stopPoints || []) {
       const mine = !this.admin && it.stopName && String(p.name).toLowerCase() === String(it.stopName).toLowerCase();

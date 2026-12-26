@@ -178,6 +178,11 @@ export class ModuleListPage {
     const out: { key: string; label: string; icon: string }[] = [];
     // Bulk CSV upload (same modules and CSV as the website) – people who can add records.
     if (m && BULK_KEYS.has(m.key) && can(role, perms, m, 'create')) out.push({ key: 'bulk-csv', label: 'Bulk upload', icon: 'cloud-upload-outline' });
+    const exportDisabled = new Set(['student-attendance', 'staff-attendance', 'marks', 'fee-structures', 'admissions', 'id-cards', 'report-card-design', 'feature-settings', 'reports', 'roles']);
+    if (m && can(role, perms, m, 'view') && !exportDisabled.has(m.key)) {
+      out.push({ key: 'export-excel', label: 'Excel', icon: 'download-outline' });
+      out.push({ key: 'export-pdf', label: 'PDF', icon: 'document-text-outline' });
+    }
     if (!m?.listActions) return out;
     if (m.listActions.includes('cert-bulk') && role === 'SCHOOL_ADMIN' && can(role, perms, m, 'create')) out.push({ key: 'cert-bulk', label: 'Generate for many', icon: 'copy-outline' });
     if (m.listActions.includes('cert-bulk-pdf') && can(role, perms, m, 'view')) out.push({ key: 'cert-bulk-pdf', label: 'Bulk PDF', icon: 'download-outline' });
@@ -186,6 +191,7 @@ export class ModuleListPage {
   });
   async listAction(key: string) {
     if (key === 'bulk-csv') { this.router.navigateByUrl(`/m/${this.mod!.key}/import`); return; }
+    if (key === 'export-excel' || key === 'export-pdf') { await this.exportRecords(key === 'export-excel'); return; }
     if (key === 'low-stock') {
       try {
         const r = await this.api.get('/school/inventory/low-stock');
@@ -250,6 +256,42 @@ export class ModuleListPage {
   }
   protected tintOf(it: any) {
     return tint(this.title(it));
+  }
+
+  protected async exportRecords(excel: boolean) {
+    if (!this.mod) return;
+    try {
+      const excluded = /(photo|image|picture|certificate|gallery|document|attachment|upload|signature|logo|media|file|scan|action)/i;
+      const fields = (this.mod.fields || []).filter((f: any) => !excluded.test(f.key) && !excluded.test(f.label) && !['photo', 'gallery', 'certs'].includes(f.type));
+      const headers = ['S.No', this.mod.titleField ? this.mod.titleField : 'Name', ...(fields.map((f: any) => f.label)).slice(0, 8)];
+      const all: any[] = [];
+      let page = 1;
+      const query = { limit: 100, q: this.q, ...Object.fromEntries(Object.entries(this.filter()).filter(([, v]) => v)) };
+      while (page > 0) {
+        const r = await this.api.get(`/school/${this.mod.path}`, { ...query, page });
+        all.push(...(r.data.items || []));
+        const pages = r.data.pagination?.pages || 1;
+        if (page >= pages) break;
+        page++;
+      }
+      const rows = all.map((it: any, index: number) => [String(index + 1), this.title(it), ...fields.slice(0, 8).map((f: any) => {
+        const v = it[f.key];
+        return Array.isArray(v) ? v.join(', ') : v == null ? '' : String(v);
+      })]);
+      if (excel) {
+        const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const csv = [headers.map(escape).join(','), ...rows.map(row => row.map(escape).join(','))].join('\n');
+        await this.files.saveBlob(new Blob(['\uFEFF' + csv], { type: 'application/vnd.ms-excel;charset=utf-8' }), `${this.mod.key}-report.xls`, this.mod.title);
+      } else {
+        const popup = window.open('', '_blank');
+        if (!popup) return this.ui.toast('Allow pop-ups to open the PDF print view.', 'danger');
+        const table = `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(v => `<td>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+        popup.document.write(`<html><head><title>${this.mod.title}</title><style>@page{margin:12mm}body{font-family:Arial}h1{font-size:18px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #aaa;padding:5px;text-align:left}th{background:#eef3fa}</style></head><body><h1>${this.mod.title}</h1>${table}<script>window.onload=()=>window.print()<\/script></body></html>`);
+        popup.document.close();
+      }
+    } catch (e: any) {
+      this.ui.error(e);
+    }
   }
 
   async load(reset: boolean) {

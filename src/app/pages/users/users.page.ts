@@ -9,6 +9,7 @@ import { ApiService } from '../../core/api.service';
 import { REF_SOURCES } from '../../core/modules';
 import { UiService } from '../../core/ui.service';
 import { initials, roleLabel, tint } from '../../core/format';
+import { FilesService } from '../../core/files.service';
 
 /** School Admin: list and enable/disable the login accounts of teachers, parents and students. */
 @Component({
@@ -25,6 +26,7 @@ import { initials, roleLabel, tint } from '../../core/format';
       <ion-toolbar class="tq-sub">
         <ion-searchbar class="tq-search" placeholder="Search by name or email" [debounce]="200" (ionInput)="q.set(($any($event.target).value || '').toLowerCase())" />
         <div class="seg">
+          <div class="export-actions"><button type="button" (click)="exportUsers(true)"><ion-icon name="download-outline" /> Excel</button><button type="button" (click)="exportUsers(false)"><ion-icon name="document-text-outline" /> PDF</button></div>
           <ion-segment class="tq-segment" [value]="role()" (ionChange)="role.set($any($event.detail.value)); load()">
             <ion-segment-button value="TEACHER">Teachers</ion-segment-button>
             <ion-segment-button value="PARENT">Parents</ion-segment-button>
@@ -80,6 +82,8 @@ import { initials, roleLabel, tint } from '../../core/format';
   `,
   styles: `
     .seg { padding: 0 12px 10px; }
+    .export-actions { display: flex; gap: 8px; padding: 8px 0 2px; }
+    .export-actions button { flex: 1; height: 38px; border: 1.5px solid var(--tq-blue); border-radius: 999px; background: #fff; color: var(--tq-blue); display: flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13.5px; font-weight: 700; }
     .count { font-size: 13px; color: var(--tq-muted); font-weight: 600; margin: 2px 4px 10px; }
     .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px; }
     .row.off { opacity: 0.55; }
@@ -98,10 +102,27 @@ export class UsersPage {
   private ui = inject(UiService);
   private modals = inject(ModalController);
   private alerts = inject(AlertController);
+  private files = inject(FilesService);
   protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER'>('TEACHER');
   protected items = signal<any[]>([]);
   protected loading = signal(true);
   protected q = signal('');
+
+  protected async exportUsers(excel: boolean) {
+    const headers = ['Name', 'Email', 'Role', 'Classes / linked children', 'Status'];
+    const rows = this.shown().map((u: any) => [u.name || '', u.email || '', roleLabel(u.role), u.role === 'TEACHER' ? this.classNames(u) : this.kidNames(u), u.isActive !== false ? 'ACTIVE' : 'INACTIVE']);
+    if (excel) {
+      const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [headers.map(escape).join(','), ...rows.map(row => row.map(escape).join(','))].join('\n');
+      await this.files.saveBlob(new Blob(['\uFEFF' + csv], { type: 'application/vnd.ms-excel;charset=utf-8' }), `user-accounts-${this.role().toLowerCase()}.xls`, 'User accounts');
+      return;
+    }
+    const popup = window.open('', '_blank');
+    if (!popup) return this.ui.toast('Allow pop-ups to open the PDF print view.', 'danger');
+    const table = `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(v => `<td>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    popup.document.write(`<html><head><title>User accounts</title><style>@page{margin:12mm}body{font-family:Arial}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #aaa;padding:5px;text-align:left}th{background:#eef3fa}</style></head><body><h1>User accounts</h1>${table}<script>window.onload=()=>window.print()<\/script></body></html>`);
+    popup.document.close();
+  }
   protected ini = initials;
   protected tone = tint;
 

@@ -98,6 +98,7 @@ export const routes: Routes = [
   { path: 'admin/roles', canActivate: [superAdminGuard], data: { platform: true }, loadComponent: () => import('./pages/shared/roles.page').then((m) => m.RolesPage) },
   { path: 'admin/reports', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/platform-reports.page').then((m) => m.PlatformReportsPage) },
   { path: 'admin/settings', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/platform-settings.page').then((m) => m.PlatformSettingsPage) },
+  { path: 'admin/websites', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/websites.page').then((m) => m.AdminWebsitesPage) },
   { path: 'admin/subscriptions', canActivate: [superAdminGuard], loadComponent: () => import('./pages/admin/subscriptions.page').then((m) => m.SubscriptionsPage) },
 
   { path: 'profile', canActivate: [authGuard], loadComponent: () => import('./pages/profile/profile.page').then((m) => m.ProfilePage) },

@@ -168,6 +168,7 @@ export class App {
         { title: 'Module master', url: '/admin/modules', icon: 'cube-outline' },
         { title: 'Subscription plans', url: '/admin/plans', icon: 'pricetags-outline' },
         { title: 'Subscriptions', url: '/admin/subscriptions', icon: 'card-outline' },
+        { title: 'School websites', url: '/admin/websites', icon: 'globe-outline' },
         { title: 'Admin users', url: '/admin/users', icon: 'people-outline' },
         { title: 'Roles & access', url: '/admin/roles', icon: 'shield-checkmark-outline' },
         { title: 'Teacher access', url: '/admin/teacher-access', icon: 'person-circle-outline' },

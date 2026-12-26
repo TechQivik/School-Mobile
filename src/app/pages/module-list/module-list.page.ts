@@ -9,7 +9,7 @@ import { ApiService } from '../../core/api.service';
 import { NamesService } from '../../core/names.service';
 import { UiService } from '../../core/ui.service';
 import { AuthService } from '../../core/auth.service';
-import { REF_SOURCES, can, display, findModule, recordTitle, refSourcesOf, formatValue, subtitle } from '../../core/modules';
+import { REF_SOURCES, can, display, findModule, recordTitle, refSourcesOf, formatValue, subtitle, labelFor } from '../../core/modules';
 import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
 import { tablePdf } from '../../core/table-pdf';
@@ -263,8 +263,8 @@ export class ModuleListPage {
     if (!this.mod) return;
     try {
       const excluded = /(photo|image|picture|certificate|gallery|document|attachment|upload|signature|logo|media|file|scan|action)/i;
-      const fields = (this.mod.fields || []).filter((f: any) => !excluded.test(f.key) && !excluded.test(f.label) && !['photo', 'gallery', 'certs'].includes(f.type));
-      const headers = ['S.No', this.mod.titleField ? this.mod.titleField : 'Name', ...(fields.map((f: any) => f.label)).slice(0, 8)];
+      const fields = (this.mod.exportKeys?.length ? this.mod.exportKeys.map(key => ({ key, label: labelFor(this.mod!, key) })) : (this.mod.fields || []).filter((f: any) => !excluded.test(f.key) && !excluded.test(f.label) && !['photo', 'gallery', 'certs'].includes(f.type)).map((f: any) => ({ key: f.key, label: f.label })));
+      const headers = ['S.No', ...fields.map((field: any) => field.label)];
       const all: any[] = [];
       let page = 1;
       const query = { limit: 100, q: this.q, ...Object.fromEntries(Object.entries(this.filter()).filter(([, v]) => v)) };
@@ -275,10 +275,7 @@ export class ModuleListPage {
         if (page >= pages) break;
         page++;
       }
-      const rows = all.map((it: any, index: number) => [String(index + 1), this.title(it), ...fields.slice(0, 8).map((f: any) => {
-        const v = it[f.key];
-        return Array.isArray(v) ? v.join(', ') : v == null ? '' : String(v);
-      })]);
+      const rows = all.map((it: any, index: number) => [String(index + 1), ...fields.map((field: any) => display(this.mod, field.key, it, this.namesSvc.names()))]);
       if (excel) {
         const escape = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const csv = [headers.map(escape).join(','), ...rows.map(row => row.map(escape).join(','))].join('\n');

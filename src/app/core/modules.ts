@@ -61,6 +61,7 @@ export interface SchoolModule {
   /** Fields shown when editing, if different from the add form. */
   editFields?: Field[];
   actions?: RecordAction[];
+  exportKeys?: string[];
   titleField: string;
   subtitleFields: string[];
   badgeField?: string;
@@ -208,12 +209,14 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     fields: [req('title', 'Title'), f('body', 'Message', 'textarea'), pick('audience', 'Send to', AUDIENCES), when(ref('classId', 'Class', 'classes', true), (v) => v['audience'] === 'CLASS'),
       { ...f('fromDate', 'From date', 'date'), hint: 'When to start showing it (blank = now).' }, { ...R(f('toDate', 'To date', 'date'), ['notBefore:fromDate']), hint: 'When to stop showing it (blank = no end).' }] },
   { key: 'homework', title: 'Homework', icon: 'book-outline', path: 'homework', moduleKey: 'HOMEWORK', readRoles: ALL, writeRoles: STAFF,
+    exportKeys: ['title', 'classId', 'subjectId', 'assignedTeacherId', 'dueDate'],
     titleField: 'title', subtitleFields: ['subjectName', 'classId', 'description', 'dueDate'],
     fields: [ref('classId', 'Class', 'classes', true), ref('subjectId', 'Subject', 'subjects'), { key: 'assignedTeacherId', label: 'Assigned teacher', type: 'teacherAuto', required: true }, req('title', 'Title'), f('description', 'Instructions', 'textarea'), f('dueDate', 'Due date', 'date')] },
   { key: 'daily-activities', title: 'Daily activities', icon: 'color-palette-outline', path: 'daily-activities', moduleKey: 'DAILY_ACTIVITIES', readRoles: ALL, writeRoles: STAFF,
     titleField: 'title', subtitleFields: ['classId', 'notes', 'date'],
     fields: [ref('classId', 'Class', 'classes', true), req('title', 'Title'), f('date', 'Date', 'date'), f('notes', 'Notes', 'textarea')] },
   { key: 'leaves', title: 'Leave', icon: 'calendar-clear-outline', path: 'leaves', moduleKey: 'LEAVE', readRoles: ALL, writeRoles: ['TEACHER', 'PARENT', 'STUDENT'],
+    exportKeys: ['applicantType', 'applicantName', 'leaveType', 'academicYearId', 'classId', 'fromDate', 'toDate', 'fromTime', 'toTime', 'durationHours', 'reason', 'status'],
     editRoles: ALL, deleteRoles: ALL, actions: ['decide-leave'],
     // Teachers edit / delete only their own pending request; parents and students only their child's (own) pending one. The server checks again.
     ownerEdit: (it, role) => it.status === 'PENDING' && (role !== 'TEACHER' || it.applicantType === 'STAFF'),
@@ -298,9 +301,11 @@ export const SCHOOL_MODULES: SchoolModule[] = [
       when(R(req('monthlyFee', 'Monthly fee (₹)', 'number'), ['min0']), (v) => (v['billingType'] || 'MONTHLY') === 'MONTHLY'), when(R(req('termFee', 'Fee per term (₹)', 'number'), ['min0']), (v) => v['billingType'] === 'TERM')],
     actions: ['route-students', 'route-invoices'] },
   { key: 'portfolio', title: 'Student portfolio', icon: 'ribbon-outline', path: 'portfolio', moduleKey: 'PORTFOLIO', readRoles: ALL, writeRoles: STAFF,
+    exportKeys: ['classId', 'studentId', 'category', 'title', 'date', 'participatingSchool'],
     titleField: 'title', subtitleFields: ['studentId', 'category', 'date'],
     fields: [{ key: 'studentId', label: 'Class and student', type: 'classStudent', required: true }, f('category', 'Category'), req('title', 'Title'), f('description', 'Description', 'textarea')] },
   { key: 'extra-curricular', title: 'Extra curricular', icon: 'trophy-outline', path: 'extra-curricular', moduleKey: 'EXTRA_CURRICULAR', readRoles: ALL, writeRoles: STAFF,
+    exportKeys: ['classId', 'studentId', 'activity', 'category', 'level', 'position', 'date', 'participatingSchool'],
     titleField: 'activity', subtitleFields: ['studentId', 'category', 'level', 'position', 'date'],
     filters: [{ key: 'classId', label: 'All classes', ref: 'classes' }, { key: 'category', label: 'All categories', options: EXTRA_CATEGORIES }],
     fields: [{ key: 'studentId', label: 'Student', type: 'classStudent', required: true }, req('activity', 'Activity / event'), pick('category', 'Category', EXTRA_CATEGORIES), pick('level', 'Level', EXTRA_LEVELS),
@@ -368,6 +373,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
     titleField: 'name', subtitleFields: [], badgeField: 'isActive', intro: 'Groups for 11th and 12th (e.g. Bio-Maths, Computer Science, Commerce).',
     fields: [req('name', 'Group name'), { ...f('isActive', 'Active', 'checkbox'), hint: 'Only active groups can be chosen for classes and admissions.' }] },
   { key: 'subjects', title: 'Subjects', icon: 'library-outline', path: 'subjects', moduleKey: 'STUDENTS', readRoles: STAFF, writeRoles: ADMIN,
+    exportKeys: ['name', 'code', 'classId', 'teacherId', 'maxMarks'],
     titleField: 'name', subtitleFields: ['code', 'classId', 'teacherId', 'maxMarks'],
     fields: [req('name', 'Subject'), f('code', 'Code'), ref('classId', 'Class', 'classes'), ref('teacherId', 'Teacher', 'teaching-staff'), R(f('maxMarks', 'Max marks', 'number'), ['pos'])] },
   { key: 'admissions', title: 'Admissions', icon: 'document-text-outline', path: 'admissions', moduleKey: 'ADMISSIONS', readRoles: STAFF, writeRoles: ADMIN,
@@ -394,6 +400,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
       hint: 'Creates draft salaries for all staff: HRA, DA, PF, ESI, PT, TDS and loss of pay from staff attendance (approved leave is not cut).' } },
   // ---- Campus operations (same as the website): extra sessions, visitors, gate passes, maintenance
   { key: 'extra-sessions', title: 'Extra sessions', icon: 'sparkles-outline', path: 'extra-sessions', moduleKey: 'EXTRA_SESSIONS', readRoles: STAFF, writeRoles: ADMIN,
+    exportKeys: ['name', 'category', 'classIds', 'daysOfWeek', 'startTime', 'endTime', 'staffId', 'status'],
     titleField: 'name', subtitleFields: ['category', 'daysOfWeek', 'startTime', 'staffId'], badgeField: 'status',
     intro: 'Parents of the selected students get a reminder 5 minutes before every session.',
     filters: [{ key: 'category', label: 'Type', options: [['ACADEMIC', 'Academic'], ['NON_ACADEMIC', 'Non-academic']] }, { key: 'status', label: 'Status', options: [['ACTIVE', 'Active'], ['CANCELLED', 'Cancelled']] }],
@@ -439,6 +446,7 @@ export const SCHOOL_MODULES: SchoolModule[] = [
   { key: 'feedback', title: 'Feedback', icon: 'chatbubbles-outline', path: 'feedback', moduleKey: 'FEEDBACK', readRoles: ALL, writeRoles: ['PARENT', 'STUDENT', 'TEACHER'], editRoles: ADMIN,
     titleField: 'subject', subtitleFields: ['category', 'rating', 'status'], fields: [] },
   { key: 'certificates', title: 'Certificates', icon: 'medal-outline', path: 'certificates', moduleKey: 'CERTIFICATES', readRoles: STAFF, writeRoles: ADMIN,
+    exportKeys: ['serialNo', 'classId', 'studentId', 'type', 'issuedOn', 'remark'],
     titleField: 'type', subtitleFields: ['studentId', 'serialNo', 'issuedOn'],
     filters: [{ key: 'type', label: 'All types', options: CERT_TYPES }], listActions: ['cert-bulk', 'cert-bulk-pdf'],
     fields: [{ key: 'studentId', label: 'Student', type: 'classStudent', required: true }, pick('type', 'Certificate type', CERT_TYPES, true), f('remark', 'Purpose / remarks (printed on the certificate)', 'textarea'),

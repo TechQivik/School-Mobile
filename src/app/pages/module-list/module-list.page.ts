@@ -12,6 +12,7 @@ import { AuthService } from '../../core/auth.service';
 import { REF_SOURCES, can, display, findModule, recordTitle, refSourcesOf, formatValue, subtitle } from '../../core/modules';
 import { FilesService } from '../../core/files.service';
 import { chipClass, initials, tint } from '../../core/format';
+import { tablePdf } from '../../core/table-pdf';
 
 @Component({
   selector: 'app-module-list',
@@ -283,11 +284,9 @@ export class ModuleListPage {
         const csv = [headers.map(escape).join(','), ...rows.map(row => row.map(escape).join(','))].join('\n');
         await this.files.saveBlob(new Blob(['\uFEFF' + csv], { type: 'application/vnd.ms-excel;charset=utf-8' }), `${this.mod.key}-report.xls`, this.mod.title);
       } else {
-        const popup = window.open('', '_blank');
-        if (!popup) return this.ui.toast('Allow pop-ups to open the PDF print view.', 'danger');
-        const table = `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(v => `<td>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-        popup.document.write(`<html><head><title>${this.mod.title}</title><style>@page{margin:12mm}body{font-family:Arial}h1{font-size:18px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #aaa;padding:5px;text-align:left}th{background:#eef3fa}</style></head><body><h1>${this.mod.title}</h1>${table}<script>window.onload=()=>window.print()<\/script></body></html>`);
-        popup.document.close();
+        const blob = await tablePdf(this.mod.title, headers, rows);
+        const name = await this.files.saveBlob(blob, `${this.mod.key}-report.pdf`, this.mod.title);
+        await this.ui.toast(`Saved ${name}`, 'success');
       }
     } catch (e: any) {
       this.ui.error(e);

@@ -10,6 +10,7 @@ import { REF_SOURCES } from '../../core/modules';
 import { UiService } from '../../core/ui.service';
 import { initials, roleLabel, tint } from '../../core/format';
 import { FilesService } from '../../core/files.service';
+import { tablePdf } from '../../core/table-pdf';
 
 /** School Admin: list and enable/disable the login accounts of teachers, parents and students. */
 @Component({
@@ -117,11 +118,9 @@ export class UsersPage {
       await this.files.saveBlob(new Blob(['\uFEFF' + csv], { type: 'application/vnd.ms-excel;charset=utf-8' }), `user-accounts-${this.role().toLowerCase()}.xls`, 'User accounts');
       return;
     }
-    const popup = window.open('', '_blank');
-    if (!popup) return this.ui.toast('Allow pop-ups to open the PDF print view.', 'danger');
-    const table = `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(v => `<td>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    popup.document.write(`<html><head><title>User accounts</title><style>@page{margin:12mm}body{font-family:Arial}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #aaa;padding:5px;text-align:left}th{background:#eef3fa}</style></head><body><h1>User accounts</h1>${table}<script>window.onload=()=>window.print()<\/script></body></html>`);
-    popup.document.close();
+    const blob = await tablePdf('User accounts', headers, rows);
+    const name = await this.files.saveBlob(blob, `user-accounts-${this.role().toLowerCase()}.pdf`, 'User accounts');
+    await this.ui.toast(`Saved ${name}`, 'success');
   }
   protected ini = initials;
   protected tone = tint;

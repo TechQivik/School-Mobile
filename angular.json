@@ -51,6 +51,16 @@
                 "input": "public"
               },
               {
+                "glob": "face-api.js",
+                "input": "node_modules/@vladmandic/face-api/dist",
+                "output": "face"
+              },
+              {
+                "glob": "{ssd_mobilenetv1,tiny_face_detector,face_landmark_68,face_recognition}_model*",
+                "input": "node_modules/@vladmandic/face-api/model",
+                "output": "face"
+              },
+              {
                 "glob": "pdf.worker.min.mjs",
                 "input": "node_modules/pdfjs-dist/build",
                 "output": "pdfjs"

@@ -2,14 +2,29 @@
 // The key is never stored in the app's code or GitHub.
 let loading: Promise<any> | null = null;
 
+// Google refuses a key (wrong key, Maps JavaScript API off, billing off, or this app's address not allowed) only AFTER
+// the script has loaded – often after the map is drawn, leaving a blank grey box. Then every map switches to
+// OpenStreetMap (free, no key) – see loadMaps() / onMapsFailed().
+let googleFailed = false;
+const failListeners = new Set<() => void>();
+/** Called when Google refuses the key after the map was made: rebuild the map with OpenStreetMap. */
+export function onMapsFailed(cb: () => void) { failListeners.add(cb); return () => failListeners.delete(cb); }
+export const googleMapsFailed = () => googleFailed;
+
 export function loadGoogleMaps(key: string): Promise<any> {
   const w = window as any;
+  if (googleFailed) return Promise.reject(new Error('GOOGLE_REFUSED'));
   if (w.google?.maps?.Map) return Promise.resolve(w.google.maps);
   if (!key) return Promise.reject(new Error('NO_KEY'));
   if (loading) return loading;
   loading = new Promise((resolve, reject) => {
     w.__tqMapsReady = () => resolve(w.google.maps);
-    w.gm_authFailure = () => reject(new Error('Google Maps key was refused. Check the key and its allowed apps / websites.'));
+    w.gm_authFailure = () => {
+      googleFailed = true;
+      console.warn('[maps] Google Maps key refused – using OpenStreetMap');
+      reject(new Error('GOOGLE_REFUSED'));
+      failListeners.forEach((f) => { try { f(); } catch { /* */ } });
+    };
     const s = document.createElement('script');
     s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&callback=__tqMapsReady`;
     s.async = true;
@@ -52,4 +67,85 @@ export function glide(marker: any, to: { lat: number; lng: number }, ms = 1200) 
 /** Map / Satellite switch (satellite with road names = "hybrid"). */
 export function mapTypeOpts(maps: any) {
   return { mapTypeControl: true, mapTypeId: 'roadmap', mapTypeControlOptions: { mapTypeIds: ['roadmap', 'hybrid'], style: maps?.MapTypeControlStyle?.HORIZONTAL_BAR, position: maps?.ControlPosition?.TOP_LEFT } };
+}
+
+
+// ------------------------------------------------------------------------------------------------ OpenStreetMap fallback
+// The same small part of the google.maps API the bus screens use (Map, Marker, Polyline, LatLngBounds, Size, Point),
+// drawn with Leaflet + free map tiles, so the screens work unchanged when Google is not available.
+const LEAFLET_JS = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+const LEAFLET_CSS = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+let leaflet: Promise<any> | null = null;
+function loadLeaflet(): Promise<any> {
+  const w = window as any;
+  if (w.L?.map) return Promise.resolve(w.L);
+  if (leaflet) return leaflet;
+  leaflet = new Promise((resolve, reject) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET_CSS; document.head.appendChild(css);
+    const s = document.createElement('script'); s.src = LEAFLET_JS; s.async = true;
+    s.onload = () => resolve(w.L);
+    s.onerror = () => { leaflet = null; reject(new Error('Could not load the map. Check the internet connection.')); };
+    document.head.appendChild(s);
+  });
+  return leaflet;
+}
+const num = (v: any) => (typeof v === 'function' ? v() : v);
+const ll = (p: any): [number, number] => [num(p.lat), num(p.lng)];
+
+export async function osmMaps(): Promise<any> {
+  const L = await loadLeaflet();
+  class LatLng { constructor(private a: number, private b: number) {} lat() { return this.a; } lng() { return this.b; } }
+  class Size { constructor(public width: number, public height: number) {} }
+  class Point { constructor(public x: number, public y: number) {} }
+  const iconOf = (ic: any) => (ic?.url ? L.icon({ iconUrl: ic.url, iconSize: [ic.scaledSize?.width || 26, ic.scaledSize?.height || 26], iconAnchor: [ic.anchor?.x ?? 13, ic.anchor?.y ?? 13] })
+    : L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:#1447E6;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }));
+  class MapX {
+    m: any; private el: HTMLElement;
+    constructor(el: HTMLElement, o: any = {}) {
+      this.el = el;
+      this.m = L.map(el, { zoomControl: o.zoomControl !== false, attributionControl: true }).setView(ll(o.center || { lat: 13.08, lng: 80.27 }), o.zoom || 13);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(this.m);
+      // the box may still be sizing itself (page animation): redraw when its size changes
+      try { new ResizeObserver(() => this.m.invalidateSize()).observe(el); } catch { /* old WebView */ }
+      setTimeout(() => this.m.invalidateSize(), 400);
+    }
+    getDiv() { return this.el; }
+    setCenter(p: any) { this.m.setView(ll(p), this.m.getZoom()); }
+    setZoom(z: number) { this.m.setZoom(z); }
+    fitBounds(b: any, pad = 30) { if (b?.b?.isValid()) this.m.fitBounds(b.b, { padding: [pad, pad], maxZoom: 16 }); }
+    addListener(ev: string, fn: (e: any) => void) { this.m.on(ev, (e: any) => fn({ latLng: e.latlng ? new LatLng(e.latlng.lat, e.latlng.lng) : null })); return { remove: () => this.m.off(ev) }; }
+  }
+  class Marker {
+    mk: any;
+    constructor(o: any) { this.mk = L.marker(ll(o.position), { icon: iconOf(o.icon), draggable: !!o.draggable, title: o.title || '', zIndexOffset: (o.zIndex || 0) * 10 }); if (o.map) this.setMap(o.map); }
+    setMap(map: any) { if (map) this.mk.addTo(map.m); else this.mk.remove(); }
+    setPosition(p: any) { this.mk.setLatLng(ll(p)); }
+    getPosition() { const p = this.mk.getLatLng(); return new LatLng(p.lat, p.lng); }
+    setIcon(ic: any) { this.mk.setIcon(iconOf(ic)); }
+    addListener(ev: string, fn: (e: any) => void) { this.mk.on(ev, () => { const p = this.mk.getLatLng(); fn({ latLng: new LatLng(p.lat, p.lng) }); }); return { remove: () => this.mk.off(ev) }; }
+  }
+  class Polyline {
+    pl: any;
+    constructor(o: any) {
+      const dashed = Array.isArray(o.icons) && o.icons.length;
+      this.pl = L.polyline((o.path || []).map(ll), dashed ? { color: o.icons[0]?.icon?.strokeColor || '#e11d48', weight: 3, opacity: 0.9, dashArray: '6 8' }
+        : { color: o.strokeColor || '#1447E6', weight: o.strokeWeight || 4, opacity: o.strokeOpacity ?? 0.8 });
+      if (o.map) this.setMap(o.map);
+    }
+    setMap(map: any) { if (map) this.pl.addTo(map.m); else this.pl.remove(); }
+  }
+  class LatLngBounds {
+    b = L.latLngBounds([]);
+    extend(p: any) { this.b.extend(ll(p)); return this; }
+    getCenter() { const c = this.b.getCenter(); return { lat: c.lat, lng: c.lng }; }
+  }
+  return { provider: 'OSM', Map: MapX, Marker, Polyline, LatLngBounds, Size, Point, MapTypeControlStyle: {}, ControlPosition: {} };
+}
+
+/** Google Maps when the school has a working key, otherwise OpenStreetMap. Never fails silently with a blank box. */
+export async function loadMaps(key: string): Promise<any> {
+  if (key && !googleFailed) {
+    try { return await loadGoogleMaps(key); } catch { /* no key / refused / offline → OpenStreetMap */ }
+  }
+  return osmMaps();
 }

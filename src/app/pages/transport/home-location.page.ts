@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
 import { BusTrackerService } from '../../core/bus-tracker.service';
-import { dotIcon, loadGoogleMaps, mapTypeOpts, schoolIcon } from '../../core/google-maps';
+import { dotIcon, loadMaps, mapTypeOpts, onMapsFailed, osmMaps, schoolIcon } from '../../core/google-maps';
 import { UiService } from '../../core/ui.service';
 
 /**
@@ -102,7 +102,7 @@ export class HomeLocationPage implements AfterViewInit, OnDestroy {
       if (first) setTimeout(() => this.choose(first), 0);
     } catch (e: any) { this.err.set(e?.message || 'Could not load.'); this.loading.set(false); }
   }
-  ngOnDestroy() {}
+  ngOnDestroy() { this.offFail?.(); }
 
   async choose(k: any) {
     this.sel.set(k);
@@ -119,13 +119,17 @@ export class HomeLocationPage implements AfterViewInit, OnDestroy {
     if (!el) return;
     if (this.map && this.map.getDiv?.() === el) return;
     try {
-      this.maps = await loadGoogleMaps(this.cfg?.googleMapsKey || '');
+      if (!this.offFail) this.offFail = onMapsFailed(() => { el.innerHTML = ''; this.map = null; this.pin = null; this.osm = true; this.ensureMap(); });
+      this.maps = this.osm ? await osmMaps() : await loadMaps(this.cfg?.googleMapsKey || '');
       this.map = new this.maps.Map(el, { center: this.cfg?.schoolLocation || { lat: 22.5, lng: 79 }, zoom: this.cfg?.schoolLocation ? 13 : 5, disableDefaultUI: true, zoomControl: true, ...mapTypeOpts(this.maps), clickableIcons: false, gestureHandling: 'greedy' });
       this.map.addListener('click', (e: any) => { this.point.set({ lat: e.latLng.lat(), lng: e.latLng.lng() }); this.source.set('MANUAL'); this.placePin(); });
       if (this.cfg?.schoolLocation) new this.maps.Marker({ map: this.map, position: this.cfg.schoolLocation, title: 'School', icon: schoolIcon(this.maps) });
       this.pin = null; this.mapReady.set(true);
-    } catch (e: any) { this.mapErr.set(e?.message === 'NO_KEY' ? 'Map is not set up yet. Use "Use my current location" — it still works.' : e?.message || 'Map could not load.'); }
+      this.mapErr.set(''); this.placePin();
+    } catch (e: any) { this.mapErr.set(e?.message || 'Map could not load.'); }
   }
+  private offFail: (() => void) | null = null;
+  private osm = false;
 
   private placePin() {
     const p = this.point();

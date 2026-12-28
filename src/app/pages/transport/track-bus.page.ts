@@ -2,7 +2,7 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestro
 import { ActivatedRoute } from '@angular/router';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar } from '@ionic/angular';
 import { ApiService } from '../../core/api.service';
-import { busIcon, dotIcon, glide, loadGoogleMaps, mapTypeOpts, schoolIcon } from '../../core/google-maps';
+import { busIcon, dotIcon, glide, loadMaps, mapTypeOpts, onMapsFailed, osmMaps, schoolIcon } from '../../core/google-maps';
 import { UiService } from '../../core/ui.service';
 
 const POLL_MS = 5000;
@@ -145,16 +145,25 @@ export class TrackBusPage implements AfterViewInit, OnDestroy {
     this.refresh();
     this.poll = setInterval(() => { if (!document.hidden) this.refresh(); }, POLL_MS);
     try {
-      this.maps = await loadGoogleMaps(cfg?.googleMapsKey || '');
-      const el = this.mapEl()?.nativeElement; if (!el) return;
-      this.map = new this.maps.Map(el, { center: this.schoolLoc || { lat: 13.0827, lng: 80.2707 }, zoom: 13, disableDefaultUI: true, zoomControl: true, ...mapTypeOpts(this.maps), clickableIcons: false, gestureHandling: 'greedy' });
-      this.mapReady.set(true);
-      this.draw();
+      this.offFail = onMapsFailed(() => this.buildMap(true));   // Google refused the key after drawing: switch to OpenStreetMap
+      await this.buildMap(false, cfg?.googleMapsKey || '');
     } catch (e: any) {
-      this.mapErr.set(e?.message === 'NO_KEY' ? 'Map is not set up yet (the school needs a Google Maps key). Bus status and time are shown below.' : e?.message || 'Map could not load.');
+      this.mapErr.set(e?.message || 'Map could not load.');
     }
   }
-  ngOnDestroy() { clearInterval(this.poll); clearInterval(this.clock); }
+  /** Makes the map (Google, or OpenStreetMap when the school has no working Google key) and draws the routes on it. */
+  private async buildMap(osm: boolean, key = '') {
+    const el = this.mapEl()?.nativeElement; if (!el) return;
+    this.maps = osm ? await osmMaps() : await loadMaps(key);
+    if (osm) { el.innerHTML = ''; this.markers.clear(); this.stopMarks = []; this.line = null; this.aheadLine = null; this.homeMark = null; }
+    this.fitted = '';
+    this.map = new this.maps.Map(el, { center: this.schoolLoc || { lat: 13.0827, lng: 80.2707 }, zoom: 13, disableDefaultUI: true, zoomControl: true, ...mapTypeOpts(this.maps), clickableIcons: false, gestureHandling: 'greedy' });
+    this.mapErr.set('');
+    this.mapReady.set(true);
+    this.draw();
+  }
+  private offFail: (() => void) | null = null;
+  ngOnDestroy() { clearInterval(this.poll); clearInterval(this.clock); this.offFail?.(); }
 
   async refresh() {
     try {

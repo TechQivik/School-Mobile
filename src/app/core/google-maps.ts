@@ -104,7 +104,19 @@ export async function osmMaps(): Promise<any> {
     constructor(el: HTMLElement, o: any = {}) {
       this.el = el;
       this.m = L.map(el, { zoomControl: o.zoomControl !== false, attributionControl: true }).setView(ll(o.center || { lat: 13.08, lng: 80.27 }), o.zoom || 13);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(this.m);
+      // free map pictures that need no key: OpenStreetMap; if its tiles fail on this phone, Esri street map
+      const sources: [string, any][] = [
+        ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }],
+        ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors' }],
+      ];
+      let i = 0, failed = 0, loaded = 0, layer: any = null;
+      const use = () => {
+        layer?.remove(); failed = 0; loaded = 0;
+        layer = L.tileLayer(sources[i][0], sources[i][1]).addTo(this.m);
+        layer.on('tileload', () => { loaded++; });
+        layer.on('tileerror', () => { if (++failed >= 3 && loaded === 0 && i < sources.length - 1) { i++; use(); } });
+      };
+      use();
       // the box may still be sizing itself (page animation): redraw when its size changes
       try { new ResizeObserver(() => this.m.invalidateSize()).observe(el); } catch { /* old WebView */ }
       setTimeout(() => this.m.invalidateSize(), 400);

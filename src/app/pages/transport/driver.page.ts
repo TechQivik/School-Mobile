@@ -4,6 +4,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { BusTrackerService } from '../../core/bus-tracker.service';
 import { UiService } from '../../core/ui.service';
+import { CrewToolsComponent } from './crew-tools.component';
 
 /**
  * Bus driver screen (only screen for a Driver login).
@@ -20,7 +21,7 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
 @Component({
   selector: 'app-driver',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonSpinner, IonRefresher, IonRefresherContent],
+  imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonIcon, IonSpinner, IonRefresher, IonRefresherContent, CrewToolsComponent],
   template: `
     <ion-header class="tq-header ion-no-border">
       <ion-toolbar class="tq-toolbar">
@@ -48,6 +49,8 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
             @if (missingPlaces().length) { <p class="warn">{{ missingPlaces().length }} stop(s) have no map place yet: {{ missingPlaces().join(', ') }}. Use "Save stop here" when you are at the stop.</p> }
             @if (!schoolPlace()) { <p class="warn">School gate place not saved. Tap "Save school gate here" once at the school gate.</p> }
           </section>
+          <!-- Transport Logistics add-on: SOS / breakdown, ID-card boarding scans, emergency contacts (hidden without the add-on) -->
+          <app-crew-tools [tripId]="liveTripId()" (boarded)="loadStudents()" />
 
           @if (!trk.tripId()) {
             @if (due(); as d) {
@@ -184,6 +187,8 @@ const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number })
   `,
 })
 export class DriverPage implements OnInit, OnDestroy {
+  /** the running trip's id for boarding scans (not while it waits offline to be created) */
+  protected liveTripId = computed(() => { const id = this.trk.tripId(); return id && !String(id).startsWith('pending:') ? String(id) : null; });
   private api = inject(ApiService);
   private ui = inject(UiService);
   protected auth = inject(AuthService);

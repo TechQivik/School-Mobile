@@ -6,6 +6,7 @@ import {
 } from '@ionic/angular';
 import { StudentPickerComponent } from './student-picker.component';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { REF_SOURCES } from '../../core/modules';
 import { UiService } from '../../core/ui.service';
 import { initials, roleLabel, tint } from '../../core/format';
@@ -33,6 +34,7 @@ import { tablePdf } from '../../core/table-pdf';
             <ion-segment-button value="PARENT">Parents</ion-segment-button>
             <ion-segment-button value="STUDENT">Students</ion-segment-button>
             <ion-segment-button value="DRIVER">Drivers</ion-segment-button>
+            @if (logistics()) { <ion-segment-button value="ATTENDANT">Attendants</ion-segment-button><ion-segment-button value="TRANSPORT_MANAGER">Transport</ion-segment-button> }
           </ion-segment>
         </div>
       </ion-toolbar>
@@ -100,11 +102,13 @@ import { tablePdf } from '../../core/table-pdf';
 })
 export class UsersPage {
   private api = inject(ApiService);
+  private authSvc = inject(AuthService);
   private ui = inject(UiService);
   private modals = inject(ModalController);
   private alerts = inject(AlertController);
   private files = inject(FilesService);
-  protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER'>('TEACHER');
+  protected role = signal<'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER' | 'ATTENDANT' | 'TRANSPORT_MANAGER'>('TEACHER');
+  protected logistics = () => this.authSvc.modules().has('LOGISTICS');   // Transport Logistics add-on roles
   protected items = signal<any[]>([]);
   protected loading = signal(true);
   protected q = signal('');

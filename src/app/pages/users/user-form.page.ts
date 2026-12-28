@@ -8,10 +8,11 @@ import {
 import { PickedStudent, StudentPickerComponent } from './student-picker.component';
 import { REF_SOURCES } from '../../core/modules';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { UiService } from '../../core/ui.service';
 import { roleLabel } from '../../core/format';
 
-type Role = 'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER';
+type Role = 'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER' | 'TRANSPORT_MANAGER' | 'ATTENDANT';
 
 /** Strong, easy-to-type password: no look-alike characters (0/O, 1/l/I). */
 function makePassword(): string {
@@ -47,6 +48,12 @@ function makePassword(): string {
             <ion-segment-button value="STUDENT">Student</ion-segment-button>
             <ion-segment-button value="DRIVER">Bus driver</ion-segment-button>
           </ion-segment>
+          @if (logistics()) {
+            <ion-segment class="tq-segment" style="margin-top: 8px" [value]="role()" (ionChange)="role.set($any($event.detail.value))">
+              <ion-segment-button value="TRANSPORT_MANAGER">Transport manager</ion-segment-button>
+              <ion-segment-button value="ATTENDANT">Bus attendant</ion-segment-button>
+            </ion-segment>
+          }
 
           <div class="gap"></div>
           <ion-input class="tq-input" fill="outline" label="Full name *" labelPlacement="floating" name="name" [(ngModel)]="name" autocapitalize="words" />
@@ -72,10 +79,12 @@ function makePassword(): string {
             </div>
           </div>
         }
+        @if (role() === 'TRANSPORT_MANAGER') { <div class="tq-card tq-pad"><p class="muted">The transport manager sees only Transport and Transport Logistics (website and app).</p></div> }
+        @if (role() === 'ATTENDANT') { <div class="tq-card tq-pad"><p class="muted">The bus attendant signs in on the app, scans students' ID cards as they board and can send SOS. Choose this login as the route's attendant in Transport.</p></div> }
         @if (role() === 'DRIVER') {
           <div class="tq-card tq-pad"><p class="muted">The driver signs in on the app with this e-mail and password and sees only the Bus trip screen. Then choose this login as the driver of the route in Transport.</p></div>
         }
-        @if (role() !== 'TEACHER' && role() !== 'DRIVER') {
+        @if (!['TEACHER', 'DRIVER', 'TRANSPORT_MANAGER', 'ATTENDANT'].includes(role())) {
           <div class="tq-section-title">{{ role() === 'PARENT' ? 'Children' : 'Student record' }}</div>
           <div class="tq-card tq-pad">
             @if (kids().length) {
@@ -124,9 +133,11 @@ export class UserFormPage {
   private modals = inject(ModalController);
   protected kids = signal<PickedStudent[]>([]);
   protected phone = '';
+  private authSvc = inject(AuthService);
   private initialRole = inject(ActivatedRoute).snapshot.queryParamMap.get('role') as Role | null;
 
-  protected role = signal<Role>(this.initialRole && ['TEACHER', 'PARENT', 'STUDENT', 'DRIVER'].includes(this.initialRole) ? this.initialRole : 'TEACHER');
+  protected logistics = () => this.authSvc.modules().has('LOGISTICS');   // Transport Logistics add-on roles
+  protected role = signal<Role>(this.initialRole && ['TEACHER', 'PARENT', 'STUDENT', 'DRIVER', 'TRANSPORT_MANAGER', 'ATTENDANT'].includes(this.initialRole) ? this.initialRole : 'TEACHER');
   protected classes = signal<any[]>([]);
   protected classIds = signal<string[]>([]);
   protected classText = (c: any) => REF_SOURCES.classes.label(c);
@@ -177,7 +188,7 @@ export class UserFormPage {
     try {
       const role = this.role();
       const body: Record<string, any> = { name, email, password: this.password, role };
-      if (role !== 'TEACHER' && role !== 'DRIVER') body['studentIds'] = (role === 'STUDENT' ? this.kids().slice(0, 1) : this.kids()).map((k) => k._id);
+      if (!['TEACHER', 'DRIVER', 'TRANSPORT_MANAGER', 'ATTENDANT'].includes(role)) body['studentIds'] = (role === 'STUDENT' ? this.kids().slice(0, 1) : this.kids()).map((k) => k._id);
       if (role === 'PARENT' && this.phone.trim()) body['phone'] = this.phone.trim();
       if (role === 'TEACHER') body['classIds'] = this.classIds();
       const r = await this.api.post('/school/users', body);

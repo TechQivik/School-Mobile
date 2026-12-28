@@ -132,7 +132,7 @@ export class App {
   private url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
   /** Bottom menu on the main screens (not on details, forms, games or the login screen). */
   protected menuOpen = signal(false);
-  protected tabsOn = computed(() => showTabs(this.url(), !!this.auth.user()) && this.auth.user()?.role !== 'DRIVER'); // driver: just the trip screen
+  protected tabsOn = computed(() => showTabs(this.url(), !!this.auth.user()) && !['DRIVER', 'ATTENDANT', 'TRANSPORT_MANAGER'].includes(this.auth.user()?.role || '')); // driver / attendant / transport manager: their own screens
   protected appName = APP_NAME;
   protected company = COMPANY;
   protected version = APP_VERSION;
@@ -178,6 +178,9 @@ export class App {
       ];
     }
     if (u.role === 'DRIVER') return [{ title: 'Bus trip', url: '/driver', icon: 'bus-outline' }, { title: 'Profile', url: '/profile', icon: 'person-circle-outline' }];
+    // Transport Logistics add-on roles
+    if (u.role === 'ATTENDANT') return [{ title: 'Bus duty', url: '/crew', icon: 'bus-outline' }, { title: 'Profile', url: '/profile', icon: 'person-circle-outline' }];
+    if (u.role === 'TRANSPORT_MANAGER') return [{ title: 'Transport Logistics', url: '/logistics', icon: 'speedometer-outline' }, { title: 'Live buses', url: '/transport/live', icon: 'bus-outline' }, { title: 'Profile', url: '/profile', icon: 'person-circle-outline' }];
     const list: Link[] = [{ title: 'Home', url: '/home', icon: 'home-outline' }];
     if (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') {
       // Hidden when the School Admin (or Super Admin) switched off "View" under User roles.
@@ -185,6 +188,7 @@ export class App {
       if (see('STUDENT_ATTENDANCE')) list.push({ title: 'Attendance', url: '/attendance', icon: 'checkmark-done-outline' });
       if (see('STAFF_ATTENDANCE')) list.push({ title: 'Staff attendance', url: '/attendance/staff', icon: 'id-card-outline' });
       if (see('TRANSPORT')) list.push({ title: 'Live buses', url: '/transport/live', icon: 'bus-outline' });
+      if (u.role === 'SCHOOL_ADMIN' && see('TRANSPORT') && this.auth.modules().has('LOGISTICS')) list.push({ title: 'Transport Logistics', url: '/logistics', icon: 'speedometer-outline' });
     }
     if (u.role === 'SCHOOL_ADMIN' || u.role === 'TEACHER') list.push(...examLinks(this.auth.modules(), this.auth.permissions(), u.role === 'SCHOOL_ADMIN'));
     if (u.role === 'SCHOOL_ADMIN') list.push({ title: 'User logins', url: '/users', icon: 'key-outline' }, ...adminLinks(this.auth.modules(), this.auth.permissions()));
@@ -193,7 +197,7 @@ export class App {
 
   protected modules = computed<Link[]>(() => {
     const u = this.auth.user();
-    if (!u || u.role === 'SUPER_ADMIN' || u.role === 'DRIVER') return [];
+    if (!u || ['SUPER_ADMIN', 'DRIVER', 'ATTENDANT', 'TRANSPORT_MANAGER'].includes(u.role)) return [];
     return visibleModules(u.role, this.auth.modules(), this.auth.permissions()).map((m) => ({ title: m.title, url: `/m/${m.key}`, icon: m.icon }));
   });
   /** Same menu groups as the website (People, Academics, Operations, School life). */

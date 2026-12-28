@@ -6,7 +6,7 @@ import { NavController } from '@ionic/angular';
 import { Preferences } from '@capacitor/preferences';
 import { ApiError, ApiService } from './api.service';
 
-export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER';
+export type Role = 'SUPER_ADMIN' | 'SCHOOL_ADMIN' | 'TEACHER' | 'PARENT' | 'STUDENT' | 'DRIVER' | 'TRANSPORT_MANAGER' | 'ATTENDANT';
 /** The account's own role. Principal and Correspondent work as a School Admin with the rights the Super Admin gave them. */
 export type AccountRole = Role | 'PRINCIPAL' | 'CORRESPONDENT';
 export interface User {
@@ -23,7 +23,7 @@ export interface User {
   subscriptionExpired?: boolean;
 }
 
-const ROLE_TITLES: Record<string, string> = { SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', PRINCIPAL: 'Principal', CORRESPONDENT: 'Correspondent', TEACHER: 'Teacher', PARENT: 'Parent', STUDENT: 'Student' };
+const ROLE_TITLES: Record<string, string> = { SUPER_ADMIN: 'Super Admin', SCHOOL_ADMIN: 'School Admin', PRINCIPAL: 'Principal', CORRESPONDENT: 'Correspondent', TEACHER: 'Teacher', PARENT: 'Parent', STUDENT: 'Student', TRANSPORT_MANAGER: 'Transport Manager', ATTENDANT: 'Bus attendant' };
 /** Title of a login for headers and the profile ("Principal", "Teacher"…). */
 export const roleTitle = (u: User | null | undefined) => ROLE_TITLES[u?.accountRole || u?.role || ''] || '';
 
@@ -256,6 +256,8 @@ export class AuthService {
   homeUrl(): string {
     if (this.user()?.subscriptionExpired) return '/billing';
     if (this.user()?.role === 'DRIVER') return '/driver';   // bus driver: only the trip screen
+    if (this.user()?.role === 'ATTENDANT') return '/crew';   // bus attendant (Transport Logistics): boarding scans + SOS
+    if (this.user()?.role === 'TRANSPORT_MANAGER') return '/logistics';   // transport manager: Transport Logistics
     return this.isSuperAdmin() ? '/admin' : '/home';
   }
 }

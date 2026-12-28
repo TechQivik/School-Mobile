@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { billingGuard, aiGuard, authGuard, driverGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, moduleViewGuard, superAdminGuard } from './core/guards';
+import { billingGuard, aiGuard, authGuard, crewGuard, logisticsGuard, driverGuard, familyMatch, guestGuard, schoolAdminGuard, schoolGuard, moduleViewGuard, superAdminGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
@@ -21,6 +21,10 @@ export const routes: Routes = [
   { path: 'smart-attendance', canActivate: [schoolGuard], loadComponent: () => import('./pages/attendance/smart-attendance.page').then((m) => m.SmartAttendancePage) },
   { path: 'home-location', canActivate: [schoolGuard], loadComponent: () => import('./pages/transport/home-location.page').then((m) => m.HomeLocationPage) },
   { path: 'track-bus', canActivate: [schoolGuard], loadComponent: () => import('./pages/transport/track-bus.page').then((m) => m.TrackBusPage) },
+  // Transport Logistics add-on: attendant's bus screen, parents' My transport, manager / admin overview
+  { path: 'crew', canActivate: [crewGuard], loadComponent: () => import('./pages/transport/crew.page').then((m) => m.CrewPage) },
+  { path: 'my-transport', canActivate: [schoolGuard], loadComponent: () => import('./pages/transport/my-transport.page').then((m) => m.MyTransportPage) },
+  { path: 'logistics', canActivate: [logisticsGuard], loadComponent: () => import('./pages/transport/logistics.page').then((m) => m.LogisticsPage) },
   { path: 'transport/live', canActivate: [schoolGuard], data: { admin: true }, loadComponent: () => import('./pages/transport/track-bus.page').then((m) => m.TrackBusPage) },
 
   // School users: admin, teacher, parent, student

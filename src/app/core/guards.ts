@@ -20,14 +20,34 @@ export const superAdminGuard: CanActivateFn = async () => {
   return user.role === 'SUPER_ADMIN' ? true : router.parseUrl('/home');
 };
 
-export const schoolGuard: CanActivateFn = async () => {
+export const schoolGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const user = await auth.restore();
   if (!user) return router.parseUrl('/login');
   if (auth.user()?.subscriptionExpired) return router.parseUrl('/billing'); // plan over: only Plan & billing
   if (user.role === 'DRIVER') return router.parseUrl('/driver');             // bus driver: only the trip screen
+  if (user.role === 'ATTENDANT') return router.parseUrl('/crew');            // bus attendant: boarding + SOS screen
+  if (user.role === 'TRANSPORT_MANAGER' && !/^\/(logistics|transport|profile|notifications|m\/notifications)/.test(state?.url || '')) return router.parseUrl('/logistics');
   return user.role !== 'SUPER_ADMIN' ? true : router.parseUrl('/admin');
+};
+
+/** Bus attendant's screen (Transport Logistics): the route's students, ID-card scans, SOS. */
+export const crewGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = await auth.restore();
+  if (!user) return router.parseUrl('/login');
+  return user.role === 'ATTENDANT' || user.role === 'DRIVER' ? true : router.parseUrl(auth.homeUrl());
+};
+
+/** Transport Logistics overview: School Admin and Transport Manager, when the school has the add-on. */
+export const logisticsGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const user = await auth.restore();
+  if (!user) return router.parseUrl('/login');
+  return ['SCHOOL_ADMIN', 'TRANSPORT_MANAGER'].includes(user.role) && auth.modules().has('LOGISTICS') ? true : router.parseUrl(auth.homeUrl());
 };
 
 /** Bus driver's trip screen (Driver logins only). */

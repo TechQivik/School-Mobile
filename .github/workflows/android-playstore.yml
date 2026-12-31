@@ -1,0 +1,141 @@
+# Builds the signed Android App Bundle (.aab) for the Google Play Store.
+# Run it by hand: GitHub -> Actions -> "Build for Play Store" -> Run workflow.
+# Download the .aab from the run's "Artifacts" and upload it in Play Console.
+#
+# Needs these repository secrets (Settings -> Secrets and variables -> Actions):
+#   ANDROID_KEYSTORE_BASE64    the upload key file (.jks) as base64 text
+#   ANDROID_KEYSTORE_PASSWORD  the key store password
+#   ANDROID_KEY_ALIAS          the key alias (for example: upload)
+#   ANDROID_KEY_PASSWORD       the key password (leave empty if it is the same as the store password)
+#   GOOGLE_SERVICES_JSON       (already used by the APK build) for phone notifications
+name: Build for Play Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Version code (a whole number, must be higher than the last one on Play). Leave empty = automatic.'
+        required: false
+        default: ''
+      version_name:
+        description: 'Version name shown to users, e.g. 1.9.7. Leave empty = APP_VERSION from src/app/core/config.ts.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Check the upload key secrets
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          missing=""
+          [ -z "$KS" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$KSP" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KA" ] && missing="$missing ANDROID_KEY_ALIAS"
+          if [ -n "$missing" ]; then echo "::error::Add these repository secrets first:$missing"; exit 1; fi
+          echo "Upload key secrets found."
+
+      - name: Version numbers
+        id: ver
+        run: |
+          CODE="${{ github.event.inputs.version_code }}"
+          if [ -z "$CODE" ]; then CODE=$((20000 + ${{ github.run_number }})); fi
+          NAME="${{ github.event.inputs.version_name }}"
+          if [ -z "$NAME" ]; then NAME=$(grep -oP "APP_VERSION\s*=\s*'\K[^']+" src/app/core/config.ts || echo "1.0.0"); fi
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Version code $CODE, version name $NAME"
+
+      - name: Install packages
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Create / update the Android project
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Firebase settings (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo '{"push":true}' > android/app/src/main/assets/public/push.json
+            node -e "const j=require('./android/app/google-services.json'); const ok=(j.client||[]).some(c=>c.client_info?.android_client_info?.package_name==='com.techqivik.smartschool'); if(!ok){console.error('google-services.json is not for com.techqivik.smartschool');process.exit(1)} console.log('Firebase project:', j.project_info.project_id)"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON secret not set - phone notifications are switched off in this build."
+          fi
+
+      - name: App icon and splash screen
+        run: npx -y @capacitor/assets@4 generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#0b1740'
+
+      - name: Version and release signing
+        env:
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+        run: node scripts/android-release.cjs
+
+      - name: Upload key file
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KS" | base64 -d > android/app/upload-key.jks
+          echo "Key file written ($(wc -c < android/app/upload-key.jks) bytes)."
+
+      - name: Build the signed App Bundle (.aab)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_FILE: upload-key.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon --stacktrace
+
+      - name: Show the upload key fingerprint (compare with Play Console -> App integrity)
+        run: |
+          keytool -printcert -jarfile android/app/build/outputs/bundle/release/app-release.aab | grep -E "SHA1|SHA256" || true
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f android/app/upload-key.jks
+
+      - name: Rename the bundle
+        run: cp android/app/build/outputs/bundle/release/app-release.aab SmartSchoolAI-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}.aab
+
+      - name: Save the .aab as a workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: SmartSchoolAI-playstore-${{ steps.ver.outputs.code }}
+          path: SmartSchoolAI-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}.aab
+          retention-days: 30
